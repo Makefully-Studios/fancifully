@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## [0.5.19]
+## [0.6.0]
 
 ### Added
 
@@ -17,6 +17,14 @@ All notable changes to this project will be documented in this file.
 - Reflowable import no longer coalesces paragraphs into oversized text boxes (huge gaps / title collisions)
 - EPUB import skips `properties="nav"` documents (broken flat TOC pages) and moves imprint/about/copyright spine items up behind cover/title
 - EPUB reflow text decodes numeric/named HTML entities (`&#160;`, `&nbsp;`, …) instead of showing them literally
+
+### Changed
+
+- Semver: EPUB import/export is a **minor** feature set (0.6.0). `0.5.17`–`0.5.19` were interim tags for the same work; prefer `0.6.0` going forward.
+
+## [0.5.19]
+
+Identical feature set to 0.6.0 (patch tag published in error; use 0.6.0).
 
 ## [0.5.18]
 
