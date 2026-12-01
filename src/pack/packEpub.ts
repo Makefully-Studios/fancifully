@@ -1,0 +1,281 @@
+import { strToU8, zipSync } from 'fflate';
+import { boxToPixels } from '../layout/layoutUnits.js';
+import { resolveUrl } from '../load/resolveUrl.js';
+import type { Story, StoryBlock, StoryPage } from '../schema/story.js';
+
+export type PackEpubOptions = {
+  /** Already-fetched files keyed by zip path (POSIX). */
+  files?: Record<string, Uint8Array>;
+  /** Base URL for resolving relative asset `src` values. */
+  baseUrl?: string;
+};
+
+function normalizeZipPath(path: string): string {
+  return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+}
+
+function extensionFromUrl(url: string, fallback: string): string {
+  try {
+    const path = new URL(url, 'http://local/').pathname;
+    const ext = path.split('.').pop()?.toLowerCase();
+    if (ext && /^[a-z0-9]{1,8}$/.test(ext)) return ext;
+  } catch {
+    // ignore
+  }
+  return fallback;
+}
+
+async function fetchBytes(url: string): Promise<Uint8Array> {
+  const response = await fetch(url);
+  if (!response.ok) {
+    throw new Error(`Failed to fetch asset ${url}: ${response.status}`);
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function slugify(value: string): string {
+  return (
+    value
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 48) || 'book'
+  );
+}
+
+/**
+ * Pack a Fanci story as a fixed-layout (pre-paginated) EPUB.
+ * Exports text and image blocks only — hotspots, areas/games, VO, cues, and
+ * page triggers are dropped.
+ */
+export async function packEpub(story: Story, options: PackEpubOptions = {}): Promise<Blob> {
+  const baseUrl = options.baseUrl ?? '';
+  const pageW = story.pageSize.width;
+  const pageH = story.pageSize.height;
+  const title = story.title || story.id || 'Fancifully Story';
+  const bookId = `urn:uuid:fanci-${slugify(story.id || 'story')}`;
+
+  const files: Record<string, Uint8Array | [Uint8Array, { level: number }]> = {
+    ...(options.files
+      ? Object.fromEntries(Object.entries(options.files).map(([k, v]) => [k, v]))
+      : {}),
+  };
+
+  const assetHref = new Map<string, string>();
+
+  for (const [id, asset] of Object.entries(story.assets)) {
+    if (asset.type !== 'image') continue;
+    const src = asset.src;
+    const isRemote =
+      /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
+    const ext = extensionFromUrl(src, 'png');
+    const zipPath = normalizeZipPath(`OEBPS/Images/${id}.${ext}`);
+    if (!files[zipPath]) {
+      const bytes = isRemote ? await fetchBytes(src) : await fetchBytes(resolveUrl(baseUrl, src));
+      files[zipPath] = bytes;
+    }
+    assetHref.set(id, `Images/${id}.${ext}`);
+  }
+
+  for (const font of story.fonts) {
+    const src = font.src;
+    const isRemote =
+      /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
+    const ext = extensionFromUrl(src, 'woff2');
+    const safe = font.family.replace(/\s+/g, '-');
+    const zipPath = normalizeZipPath(`OEBPS/Fonts/${safe}.${ext}`);
+    if (!files[zipPath]) {
+      const bytes = isRemote ? await fetchBytes(src) : await fetchBytes(resolveUrl(baseUrl, src));
+      files[zipPath] = bytes;
+    }
+  }
+
+  const pageItems: Array<{ id: string; href: string }> = [];
+  const manifestItems: string[] = [];
+  const spineItems: string[] = [];
+
+  story.pages.forEach((page, index) => {
+    const id = `page-${index + 1}`;
+    const href = `Text/${id}.xhtml`;
+    pageItems.push({ id, href });
+    files[`OEBPS/${href}`] = strToU8(renderPageXhtml(page, story, assetHref));
+    manifestItems.push(
+      `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`,
+    );
+    spineItems.push(`<itemref idref="${id}"/>`);
+  });
+
+  let coverMeta = '';
+  let coverGuide = '';
+  if (story.frontCover && story.pages[0]) {
+    const coverImage = story.pages[0].blocks.find((b) => b.type === 'image');
+    if (coverImage && coverImage.type === 'image' && assetHref.has(coverImage.asset)) {
+      const href = assetHref.get(coverImage.asset)!;
+      manifestItems.push(
+        `<item id="cover-image" href="${href}" media-type="${mimeFromHref(href)}" properties="cover-image"/>`,
+      );
+      coverMeta = `<meta name="cover" content="cover-image"/>`;
+    }
+    coverGuide = `<reference type="cover" title="Cover" href="${pageItems[0]!.href}"/>`;
+  }
+
+  const fontFaceCss = story.fonts
+    .map((font) => {
+      const ext = extensionFromUrl(font.src, 'woff2');
+      const safe = font.family.replace(/\s+/g, '-');
+      const format =
+        ext === 'woff' ? 'woff' : ext === 'ttf' ? 'truetype' : ext === 'otf' ? 'opentype' : 'woff2';
+      return `@font-face{font-family:${JSON.stringify(font.family)};src:url("../Fonts/${safe}.${ext}") format("${format}");font-weight:${font.weight ?? 'normal'};font-style:${font.style ?? 'normal'};}`;
+    })
+    .join('');
+
+  files['OEBPS/Styles/fanci.css'] = strToU8(
+    `${fontFaceCss}
+html,body{margin:0;padding:0;width:${pageW}px;height:${pageH}px;overflow:hidden;}
+.page{position:relative;width:${pageW}px;height:${pageH}px;overflow:hidden;}
+.block{position:absolute;box-sizing:border-box;}
+.block-text{overflow:hidden;line-height:1.35;}
+.block-text p{margin:0;}
+.block-image img{display:block;width:100%;height:100%;object-fit:contain;}
+`,
+  );
+  manifestItems.push(`<item id="css" href="Styles/fanci.css" media-type="text/css"/>`);
+
+  files['OEBPS/nav.xhtml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<head><title>Navigation</title></head>
+<body>
+<nav epub:type="toc" id="toc"><h1>Contents</h1>
+<ol>
+${pageItems.map((p, i) => `<li><a href="${p.href}">Page ${i + 1}</a></li>`).join('\n')}
+</ol>
+</nav>
+</body>
+</html>`);
+  manifestItems.push(
+    `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
+  );
+
+  files['OEBPS/content.opf'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>
+<package version="3.0" unique-identifier="BookId" xmlns="http://www.idpf.org/2007/opf" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
+  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+    <dc:identifier id="BookId">${escapeXml(bookId)}</dc:identifier>
+    <dc:title>${escapeXml(title)}</dc:title>
+    <dc:language>en</dc:language>
+    <meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}</meta>
+    <meta property="rendition:layout">pre-paginated</meta>
+    <meta property="rendition:orientation">auto</meta>
+    <meta property="rendition:spread">auto</meta>
+    <meta name="viewport" content="width=${pageW}, height=${pageH}"/>
+    ${coverMeta}
+  </metadata>
+  <manifest>
+    ${manifestItems.join('\n    ')}
+  </manifest>
+  <spine>
+    ${spineItems.join('\n    ')}
+  </spine>
+  ${coverGuide ? `<guide>\n    ${coverGuide}\n  </guide>` : ''}
+</package>`);
+
+  files['META-INF/container.xml'] = strToU8(`<?xml version="1.0" encoding="UTF-8"?>
+<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+  <rootfiles>
+    <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+  </rootfiles>
+</container>`);
+
+  // EPUB requires uncompressed mimetype as first entry when possible.
+  const zipped = zipSync(
+    {
+      mimetype: [strToU8('application/epub+zip'), { level: 0 }],
+      ...files,
+    },
+    { level: 6 },
+  );
+  return new Blob([zipped], { type: 'application/epub+zip' });
+}
+
+function mimeFromHref(href: string): string {
+  const ext = href.split('.').pop()?.toLowerCase();
+  if (ext === 'jpg' || ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'gif') return 'image/gif';
+  if (ext === 'webp') return 'image/webp';
+  if (ext === 'svg') return 'image/svg+xml';
+  return 'image/png';
+}
+
+function renderPageXhtml(
+  page: StoryPage,
+  story: Story,
+  assetHref: Map<string, string>,
+): string {
+  const { width: pageW, height: pageH } = story.pageSize;
+  const bg = page.background?.color ?? '#ffffff';
+  const parts: string[] = [];
+
+  if (page.background?.asset && assetHref.has(page.background.asset)) {
+    const href = assetHref.get(page.background.asset)!;
+    parts.push(
+      `<div class="block block-image" style="left:0;top:0;width:${pageW}px;height:${pageH}px;"><img src="../${href}" alt=""/></div>`,
+    );
+  }
+
+  for (const block of page.blocks) {
+    if (block.type === 'hotspot' || block.type === 'area') continue;
+    if (block.type === 'image') {
+      const href = assetHref.get(block.asset);
+      if (!href) continue;
+      const box = boxToPixels(block.layout, story.pageSize);
+      const fit = block.layout?.fit ?? 'contain';
+      parts.push(
+        `<div class="block block-image" style="left:${box.x}px;top:${box.y}px;width:${box.width}px;height:${box.height}px;"><img src="../${href}" alt="" style="object-fit:${fit};"/></div>`,
+      );
+      continue;
+    }
+    if (block.type === 'text') {
+      const box = boxToPixels(block.layout, story.pageSize);
+      const style = cssFromTextStyle(block);
+      const html = block.html ?? '<p></p>';
+      parts.push(
+        `<div class="block block-text" style="left:${box.x}px;top:${box.y}px;width:${Math.max(20, box.width)}px;height:${Math.max(20, box.height)}px;${style}">${html}</div>`,
+      );
+    }
+  }
+
+  return `<?xml version="1.0" encoding="utf-8"?>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<head>
+  <title>${escapeXml(page.id)}</title>
+  <meta name="viewport" content="width=${pageW}, height=${pageH}"/>
+  <link rel="stylesheet" type="text/css" href="../Styles/fanci.css"/>
+</head>
+<body style="background:${escapeXml(bg)};">
+  <div class="page">
+    ${parts.join('\n    ')}
+  </div>
+</body>
+</html>`;
+}
+
+function cssFromTextStyle(block: Extract<StoryBlock, { type: 'text' }>): string {
+  const s = block.style;
+  if (!s) return '';
+  const parts: string[] = [];
+  if (s.fontFamily) parts.push(`font-family:${s.fontFamily}`);
+  if (s.fontSize) parts.push(`font-size:${s.fontSize}`);
+  if (s.color) parts.push(`color:${s.color}`);
+  if (s.textAlign) parts.push(`text-align:${s.textAlign}`);
+  if (s.lineHeight != null) parts.push(`line-height:${s.lineHeight}`);
+  if (s.fontWeight) parts.push(`font-weight:${s.fontWeight}`);
+  if (s.fontStyle) parts.push(`font-style:${s.fontStyle}`);
+  return parts.join(';');
+}

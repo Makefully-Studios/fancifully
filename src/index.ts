@@ -31,6 +31,16 @@ export {
   resolveHighlightClassName,
 } from './sync/pageTriggers.js';
 export { packFanci, downloadBlob, type PackFanciOptions } from './pack/packFanci.js';
+export { packEpub, type PackEpubOptions } from './pack/packEpub.js';
+export {
+  DEFAULT_REFLOWABLE_PAGE_SIZE,
+  DEFAULT_REFLOWABLE_GUIDES,
+  paginateReflowableToBlockPages,
+  classifyEpubHtmlBlock,
+  styleForRole,
+  estimateTextHeight,
+} from './load/epubTextRoles.js';
+export { decodeHtmlEntities } from './layout/layoutUnits.js';
 export {
   fabricLikeToPage,
   pageToFabricLike,
@@ -119,7 +129,13 @@ export {
   type TimedCueTrack,
   type AudioTagResult,
 } from './audio/id3Captions.js';
-export { isFanciFile, extensionOf } from './load/fanciFile.js';
+export {
+  extensionOf,
+  findBookPackageFile,
+  isBookPackageFile,
+  isEpubFile,
+  isFanciFile,
+} from './load/fanciFile.js';
 export type { StorySource, PackageKind } from './load/packageTypes.js';
 export { loadFanciFromBytes, loadFanciFromZip, findStoryJsonPath } from './load/loadFanci.js';
 export { loadEpubFromBytes, loadEpubFromZip } from './load/loadEpub.js';

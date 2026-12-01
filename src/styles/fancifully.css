@@ -230,6 +230,14 @@
 .fc-block-text {
   z-index: 2;
   line-height: 1.35;
+  overflow: hidden;
+}
+
+/* EPUB / pasted HTML images must stay inside the text box. */
+.fc-block-text img {
+  max-width: 100%;
+  height: auto;
+  display: block;
 }
 
 .fc-block-text--tappable {

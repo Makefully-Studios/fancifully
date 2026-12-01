@@ -124,7 +124,7 @@ Prev/next disable at the first/last spread (`disabled` + `.is-disabled`).
 
 ## Authoring / editor
 
-This package is the **player + story API** (load/render/playback, programmatic page mutations, `packFanci`, fabric-like JSON ingest). The Maker UI (Fabric overlays, page list, themes) lives in sibling [`@makefully/fancifully-editor`](../fancifully-editor):
+This package is the **player + story API** (load/render/playback, programmatic page mutations, `packFanci` / `packEpub`, fabric-like JSON ingest). The Maker UI (Fabric overlays, page list, themes) lives in sibling [`@makefully/fancifully-editor`](../fancifully-editor):
 
 ```ts
 import { Storybook } from '@makefully/fancifully';
@@ -189,7 +189,7 @@ await Storybook.create(el, {
 |-------|-----------|--------|
 | Fancifully JSON | `.json` | Full fidelity; `baseUrl` resolves relative assets |
 | Fancifully package | **`.fanci`** | ZIP of `story.json` + images/audio/vtt/fonts (relative paths). (`.fan` is already used by other software.) |
-| EPUB | `.epub` | Import subset: spine pages, images, fonts/audio when present, Media Overlays → cues. No hotspots. |
+| EPUB | `.epub` | Import: reflowable → paginated styled text blocks; FXL → `pageSize` from viewport + positioned boxes. Export via `packEpub` as pre-paginated FXL (text/images only; hotspots, games, VO dropped). |
 
 ```ts
 // Packaged book

@@ -5,3 +5,5 @@ deploy/
 .DS_Store
 release-notes.md
 *.tgz
+.tmp*
+.tmp-*/

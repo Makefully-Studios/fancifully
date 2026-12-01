@@ -10,11 +10,12 @@ import {
   type PageGameHandle,
 } from './games/PageGame.js';
 import { bindSwipe } from './interaction/Pointer.js';
-import { findFanciFile, isFanciFile } from './load/fanciFile.js';
+import { isBookPackageFile, isFanciFile } from './load/fanciFile.js';
 import { loadStory, revokeLoadedStory, type LoadedAssets, type LoadedStory } from './load/loadStory.js';
 import type { StorySource } from './load/packageTypes.js';
 import type { LayoutMode } from './nav/layoutMode.js';
 import { Pager, type PagerEvents } from './nav/Pager.js';
+import { packEpub } from './pack/packEpub.js';
 import { downloadBlob, packFanci } from './pack/packFanci.js';
 import { SpreadView, type StageZoom } from './render/SpreadView.js';
 import type {
@@ -543,8 +544,9 @@ export class Storybook {
     return this.navigate(() => this.pager.prev());
   }
 
-  goTo(pageId: string): Promise<void> {
-    if (this.isReaderNavBlocked()) return Promise.resolve();
+  goTo(pageId: string, opts?: { force?: boolean }): Promise<void> {
+    // Reader chrome locks navigation while editing; editor page list uses force.
+    if (!opts?.force && this.isReaderNavBlocked()) return Promise.resolve();
     return this.navigate(() => this.pager.goTo(pageId));
   }
 
@@ -664,6 +666,14 @@ export class Storybook {
     await this.replaceStory(file, file.name);
   }
 
+  /** Open a `.fanci` or `.epub` File (EPUB imports as a Story subset). */
+  async openBookFile(file: File): Promise<void> {
+    if (!isBookPackageFile(file)) {
+      throw new Error(`Expected a .fanci or .epub file, got ${file.name}`);
+    }
+    await this.replaceStory(file, file.name);
+  }
+
   /** Replace a page in-place and remount the current spread. */
   async updatePage(page: StoryPage): Promise<void> {
     const index = this.loaded.story.pages.findIndex((p) => p.id === page.id);
@@ -766,10 +776,24 @@ export class Storybook {
     });
   }
 
+  /** Fixed-layout EPUB (text/image only; interactivity dropped). */
+  async packEpubToBlob(): Promise<Blob> {
+    return packEpub(this.loaded.story, {
+      baseUrl: this.loaded.baseUrl,
+      files: { ...this.extraFiles },
+    });
+  }
+
   async downloadFanci(filename?: string): Promise<void> {
     const name = filename ?? `${this.loaded.story.id || 'story'}.fanci`;
     const blob = await this.packToBlob();
     downloadBlob(blob, name.endsWith('.fanci') ? name : `${name}.fanci`);
+  }
+
+  async downloadEpub(filename?: string): Promise<void> {
+    const name = filename ?? `${this.loaded.story.id || 'story'}.epub`;
+    const blob = await this.packEpubToBlob();
+    downloadBlob(blob, name.endsWith('.epub') ? name : `${name}.epub`);
   }
 
   destroy(): void {
@@ -1357,7 +1381,12 @@ export class Storybook {
   }
 }
 
-export { findFanciFile };
+export {
+  findBookPackageFile,
+  findFanciFile,
+  isBookPackageFile,
+  isEpubFile,
+} from './load/fanciFile.js';
 
 function createBlankPage(story: Story): StoryPage {
   let n = story.pages.length + 1;

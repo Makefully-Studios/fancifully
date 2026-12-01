@@ -23,7 +23,17 @@ export function unpackZip(data: ArrayBuffer | Uint8Array): ZipEntries {
 }
 
 export function normalizeZipPath(path: string): string {
-  return path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  const cleaned = path.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '');
+  const out: string[] = [];
+  for (const part of cleaned.split('/')) {
+    if (!part || part === '.') continue;
+    if (part === '..') {
+      if (out.length) out.pop();
+      continue;
+    }
+    out.push(part);
+  }
+  return out.join('/');
 }
 
 export function readZipText(entries: ZipEntries, path: string): string {

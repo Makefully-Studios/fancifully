@@ -2,6 +2,46 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.19]
+
+### Added
+
+- Reflowable EPUB import maps headings/quotes/body into stacked text blocks with Fanci `style` presets
+- Reflowable default `pageSize` is **600×900** (`DEFAULT_REFLOWABLE_PAGE_SIZE`, 2:3 reading frame); FXL still uses viewport
+- Reflowable text boxes use the same 48px insets as editor guide rails (`DEFAULT_REFLOWABLE_GUIDES` written to `story.guides`)
+- FXL EPUB import uses page `viewport` / `rendition:layout` for `story.pageSize` and reads absolute inline positions when present
+- `packEpub` / `Storybook.packEpubToBlob()` / `downloadEpub()` export fixed-layout EPUB (text + images only; hotspots, areas/games, VO, and triggers dropped)
+
+### Fixed
+
+- Reflowable import no longer coalesces paragraphs into oversized text boxes (huge gaps / title collisions)
+- EPUB import skips `properties="nav"` documents (broken flat TOC pages) and moves imprint/about/copyright spine items up behind cover/title
+- EPUB reflow text decodes numeric/named HTML entities (`&#160;`, `&nbsp;`, …) instead of showing them literally
+
+## [0.5.18]
+
+### Added
+
+- Reflowable EPUB import paginates chapter HTML into page-sized text blocks
+- EPUB guide/`cover-image` detection sets `frontCover` for image-only covers
+- `Storybook.goTo(pageId, { force: true })` bypasses reader nav lock (editor page list)
+
+### Fixed
+
+- Reflowable EPUBs no longer dump an entire chapter into one overflowing text block
+- Inline images in reflowable chapters stay in HTML (full-page promotion only for FXL / image-only pages)
+
+## [0.5.17]
+
+### Added
+
+- `isEpubFile` / `isBookPackageFile` / `findBookPackageFile` and `Storybook.openBookFile()` for `.fanci` or `.epub` open flows
+
+### Fixed
+
+- EPUB zip path normalization resolves `..` / `.` segments (e.g. `OEBPS/Text/../Images/foo.jpg`)
+- EPUB import promotes page images to full-page `contain` image blocks (no bleed), strips duplicate `<img>` from HTML, reads per-page viewport, and parses namespaced OPF spine/manifest (skips `linear="no"`)
+
 ## [0.5.16]
 
 ### Added

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   boxToPixels,
+  decodeHtmlEntities,
   htmlToPlainText,
   plainTextToHtml,
   resolveCssLineHeight,
@@ -58,5 +59,15 @@ describe('layoutUnits', () => {
     const html = plainTextToHtml('Hello\nWorld');
     assert.match(html, /Hello/);
     assert.equal(htmlToPlainText(html).replace(/\s+/g, ' ').trim(), 'Hello World');
+  });
+
+  it('decodes numeric and named HTML entities', () => {
+    assert.equal(decodeHtmlEntities('A&#160;&#160;B'), 'A  B');
+    assert.equal(decodeHtmlEntities('&#xA0;'), ' ');
+    assert.equal(decodeHtmlEntities('&copy; 2019'), '© 2019');
+    assert.equal(decodeHtmlEntities('a &amp; b'), 'a & b');
+    const stored = plainTextToHtml(decodeHtmlEntities('UK &#160; Europe'));
+    assert.doesNotMatch(stored, /&#160;/);
+    assert.match(stored, /UK\s+Europe/);
   });
 });
