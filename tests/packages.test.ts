@@ -107,6 +107,58 @@ describe('package formats', () => {
     assert.doesNotMatch(String(text.html), /<img/i);
   });
 
+  it('imports EPUB metadata, fonts, cover meta, and page titles', () => {
+    const zipped = zipSync({
+      'META-INF/container.xml': strToU8(`<?xml version="1.0"?>
+        <container>
+          <rootfiles>
+            <rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>
+          </rootfiles>
+        </container>`),
+      'OEBPS/content.opf': strToU8(`<?xml version="1.0"?>
+        <package>
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:title>Meta Book</dc:title>
+            <dc:creator>Ada Example</dc:creator>
+            <dc:language>fr</dc:language>
+            <meta name="cover" content="cover"/>
+            <meta name="viewport" content="width=500, height=700"/>
+          </metadata>
+          <manifest>
+            <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+            <item id="p2" href="chap.xhtml" media-type="application/xhtml+xml"/>
+            <item id="font1" href="Fonts/Literata-Regular.woff2" media-type="font/woff2"/>
+            <item id="img1" href="images/c.png" media-type="image/png"/>
+          </manifest>
+          <spine>
+            <itemref idref="cover"/>
+            <itemref idref="p2"/>
+          </spine>
+        </package>`),
+      'OEBPS/cover.xhtml': strToU8(`<?xml version="1.0"?>
+        <html xmlns="http://www.w3.org/1999/xhtml">
+          <body><img src="images/c.png" alt=""/></body>
+        </html>`),
+      'OEBPS/chap.xhtml': strToU8(`<?xml version="1.0"?>
+        <html xmlns="http://www.w3.org/1999/xhtml">
+          <body><h1>Chapitre</h1><p>Bonjour</p></body>
+        </html>`),
+      'OEBPS/Fonts/Literata-Regular.woff2': new Uint8Array([1, 2, 3, 4]),
+      'OEBPS/images/c.png': new Uint8Array([137, 80, 78, 71]),
+    });
+
+    const pack = loadEpubFromZip(unpackZip(zipped));
+    assert.equal(pack.story.title, 'Meta Book');
+    assert.equal(pack.story.creator, 'Ada Example');
+    assert.equal(pack.story.language, 'fr');
+    assert.equal(pack.story.frontCover, true);
+    assert.equal(pack.story.pages[0]?.title, 'Cover');
+    assert.equal(pack.story.pages[1]?.title, 'Chapitre');
+    assert.equal(pack.story.fonts.length, 1);
+    assert.equal(pack.story.fonts[0]?.family, 'Literata-Regular');
+    assert.match(String(pack.story.fonts[0]?.src), /^blob:/);
+  });
+
   it('resolves EPUB image hrefs with parent-directory segments', () => {
     const zipped = zipSync({
       'META-INF/container.xml': strToU8(`<?xml version="1.0"?>

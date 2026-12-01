@@ -164,6 +164,8 @@ export const blockSchema = z.discriminatedUnion('type', [
 
 export const pageSchema = z.object({
   id: z.string(),
+  /** Optional label for TOC / EPUB nav (cover, chapter title, …). */
+  title: z.string().optional(),
   background: z
     .object({
       asset: z.string().optional(),
@@ -188,6 +190,10 @@ export const pageSchema = z.object({
 export const storySchema = z.object({
   id: z.string(),
   title: z.string().optional(),
+  /** BCP 47 / EPUB `dc:language` (e.g. `en`, `es`). Used on EPUB export. */
+  language: z.string().min(1).optional(),
+  /** EPUB `dc:creator` (author). Used on EPUB export. */
+  creator: z.string().min(1).optional(),
   pageSize: z.object({
     width: z.number().positive(),
     height: z.number().positive(),

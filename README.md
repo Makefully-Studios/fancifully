@@ -189,7 +189,7 @@ await Storybook.create(el, {
 |-------|-----------|--------|
 | Fancifully JSON | `.json` | Full fidelity; `baseUrl` resolves relative assets |
 | Fancifully package | **`.fanci`** | ZIP of `story.json` + images/audio/vtt/fonts (relative paths). (`.fan` is already used by other software.) |
-| EPUB | `.epub` | Import: reflowable → paginated styled text blocks; FXL → `pageSize` from viewport + positioned boxes. Export via `packEpub` as pre-paginated FXL (text/images only; hotspots, games, VO dropped). |
+| EPUB | `.epub` | Bridge format (not a second runtime). Import: reflowable → paginated styled text blocks; FXL → viewport + positioned boxes; `dc:title` / `creator` / `language`, fonts, cover meta/guide. Export via `packEpub` as pre-paginated FXL (text/images/fonts + metadata/TOC labels; hotspots, games, VO still dropped). |
 
 ```ts
 // Packaged book
@@ -212,12 +212,15 @@ Stories are JSON packages (not a single HTML document). Text may embed HTML; ima
 
 | Field | Purpose |
 |-------|---------|
+| `title` / `language` / `creator` | Display title; EPUB `dc:language` / `dc:creator` round-trip |
 | `pageSize` | Authoring pixel size per leaf |
 | `cueHighlightColor` | CSS color for in-page VO cue highlight (host option can override) |
 | `frontCover` | If true, first page is a closed cover (centered); opens with a tween; no blank to its left |
 | `backCover` | If true, last page is a back cover (no blank to its right); can close centered at the end |
 | `hardback` | If true (with a cover flag), cover boards are larger than interior pages so open spreads show a cover rim |
+| `fonts` | Embedded font faces (`family`, `src`, optional weight/style) |
 | `assets` | Map of image / audio / vtt / html |
+| `pages[].title` | Optional TOC / EPUB nav label |
 | `pages[].blocks` | `text`, `image`, `hotspot`, `area` with `layout` boxes |
 | `pages[].blocks[]` (text) `readAloud` / `voOrder` | Preferred per-textbox VO; clips play in `voOrder` then block order |
 | `pages[].readAloud` | Legacy page VO `{ audio, cues }` when no text block has `readAloud` |

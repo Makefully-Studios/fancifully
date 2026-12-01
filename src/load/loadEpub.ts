@@ -56,13 +56,14 @@ export function loadEpubFromZip(entries: ZipEntries): EpubPackage {
 
   const title =
     textContent(opfXml, 'dc:title') || textContent(opfXml, 'title') || 'EPUB Story';
+  const language = textContent(opfXml, 'dc:language') || undefined;
+  const creator = textContent(opfXml, 'dc:creator') || undefined;
   const opfPageSize = parseViewport(opfXml);
   const fixedLayout = isFixedLayoutPackage(opfXml, opfPageSize);
 
   const manifest = parseManifest(opfXml, opfDir);
   const guideHrefs = parseGuideHrefs(opfXml, opfDir);
-  const coverHref =
-    guideHrefs.get('cover') ?? parseGuideCoverHref(opfXml, opfDir);
+  const coverHref = resolveCoverDocumentHref(opfXml, opfDir, manifest, guideHrefs);
   const spineIds = reorderSpineForStorybook(parseSpine(opfXml), manifest, coverHref, guideHrefs);
 
   const blobUrls: string[] = [];
@@ -90,12 +91,27 @@ export function loadEpubFromZip(entries: ZipEntries): EpubPackage {
   };
 
   const assets: Record<string, StoryAsset> = {};
+  const fonts: Story['fonts'] = [];
   const pages: StoryPage[] = [];
   // Reflowable books get a 2:3 reading frame; FXL overrides via viewport.
   let storyPageSize: PageSize = opfPageSize ?? { ...DEFAULT_REFLOWABLE_PAGE_SIZE };
   let pageSizeFromViewport = Boolean(opfPageSize);
   let pageCounter = 0;
   let markedFrontCover = false;
+
+  for (const item of manifest.values()) {
+    if (!isFontManifestItem(item)) continue;
+    const url = tryMaterialize(item.href);
+    if (!url) continue;
+    const base = item.href.split('/').pop() || item.id;
+    const family = base.replace(/\.[^.]+$/, '') || item.id;
+    fonts.push({
+      family,
+      src: url,
+      weight: /bold|black|heavy/i.test(base) ? '700' : undefined,
+      style: /italic|oblique/i.test(base) ? 'italic' : undefined,
+    });
+  }
 
   spineIds.forEach((id, index) => {
     const item = manifest.get(id);
@@ -279,8 +295,13 @@ export function loadEpubFromZip(entries: ZipEntries): EpubPackage {
         style: styleForRole('body', storyPageSize),
       });
     }
+    const pageTitle = isCoverDoc
+      ? 'Cover'
+      : firstHeadingText(rewrittenHtml) || undefined;
+
     pages.push({
       id: pageId,
+      title: pageTitle,
       background: { color: '#ffffff' },
       readAloud,
       triggers: [],
@@ -297,17 +318,22 @@ export function loadEpubFromZip(entries: ZipEntries): EpubPackage {
     const first = pages[0]!;
     const onlyImages =
       first.blocks.length > 0 && first.blocks.every((block) => block.type === 'image');
-    if (onlyImages) markedFrontCover = true;
+    if (onlyImages) {
+      markedFrontCover = true;
+      if (!first.title) first.title = 'Cover';
+    }
   }
 
   const story = parseStory({
     id: `epub-${slugify(title)}`,
     title,
+    language,
+    creator,
     pageSize: storyPageSize,
     frontCover: markedFrontCover || undefined,
     // Keep editor margin rulers aligned with reflow text-box insets.
     guides: { ...DEFAULT_REFLOWABLE_GUIDES },
-    fonts: [],
+    fonts,
     assets,
     pages,
   });
@@ -449,8 +475,59 @@ function isFixedLayoutPackage(opfXml: string, opfPageSize: PageSize | null): boo
   return false;
 }
 
-function parseGuideCoverHref(opfXml: string, opfDir: string): string | null {
-  return parseGuideHrefs(opfXml, opfDir).get('cover') ?? null;
+/**
+ * Resolve the spine HTML document that should act as the front cover.
+ * Prefers EPUB2 guide `cover`, then `meta name="cover"`, then `properties="cover-image"`
+ * on an HTML item (rare), then id/href heuristics.
+ */
+function resolveCoverDocumentHref(
+  opfXml: string,
+  opfDir: string,
+  manifest: Map<string, ManifestItem>,
+  guideHrefs: Map<string, string>,
+): string | null {
+  const fromGuide = guideHrefs.get('cover');
+  if (fromGuide) return fromGuide;
+
+  const coverMetaId =
+    matchAttr(opfXml, /<(?:\w+:)?meta\b[^>]*name\s*=\s*["']cover["'][^>]*content\s*=\s*["']([^"']+)["']/i) ||
+    matchAttr(opfXml, /<(?:\w+:)?meta\b[^>]*content\s*=\s*["']([^"']+)["'][^>]*name\s*=\s*["']cover["']/i);
+  if (coverMetaId) {
+    const item = manifest.get(coverMetaId);
+    if (item && isHtmlManifestItem(item)) return item.href;
+  }
+
+  for (const item of manifest.values()) {
+    if (/\bcover-image\b/i.test(item.properties ?? '') && isHtmlManifestItem(item)) {
+      return item.href;
+    }
+  }
+
+  for (const item of manifest.values()) {
+    if (isCoverOrTitleSpineItem(item, null, guideHrefs) && /cover/i.test(`${item.id} ${item.href}`)) {
+      return item.href;
+    }
+  }
+
+  return null;
+}
+
+function isHtmlManifestItem(item: ManifestItem): boolean {
+  return /html|xml/i.test(item.mediaType) || /\.x?html?$/i.test(item.href);
+}
+
+function isFontManifestItem(item: ManifestItem): boolean {
+  if (/font|woff|opentype|truetype|otf|ttf/i.test(item.mediaType)) return true;
+  return /\.(woff2?|ttf|otf)$/i.test(item.href);
+}
+
+function firstHeadingText(html: string): string | null {
+  const match = html.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]\s*>/i);
+  if (!match) return null;
+  const text = decodeHtmlEntities(match[1]!.replace(/<[^>]+>/g, ' '))
+    .replace(/\s+/g, ' ')
+    .trim();
+  return text ? text.slice(0, 80) : null;
 }
 
 /** EPUB guide references keyed by lowercase type (cover, title-page, copyright-page, …). */

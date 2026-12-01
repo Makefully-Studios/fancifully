@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1]
+
+### Added
+
+- EPUB import maps `dc:language` / `dc:creator`, OPF fonts → `story.fonts`, page `title` from cover / first heading
+- EPUB cover resolution via guide, `meta name="cover"`, and HTML `cover-image` properties
+- `packEpub` writes language/creator/identifier, cover meta/guide, and TOC labels from page titles / cover / first text (not only “Page N”)
+- Optional story fields `language`, `creator`; optional `pages[].title`
+
+### Changed
+
+- EPUB bridge docs note metadata/fonts/TOC fidelity; hotspots, games, and VO remain export drops
+
 ## [0.6.0]
 
 ### Added

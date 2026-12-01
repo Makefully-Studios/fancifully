@@ -8,6 +8,12 @@ export type PackEpubOptions = {
   files?: Record<string, Uint8Array>;
   /** Base URL for resolving relative asset `src` values. */
   baseUrl?: string;
+  /** Override `story.language` for `dc:language` / xhtml lang. */
+  language?: string;
+  /** Override `story.creator` for `dc:creator`. */
+  creator?: string;
+  /** Override package identifier (`dc:identifier`). */
+  identifier?: string;
 };
 
 function normalizeZipPath(path: string): string {
@@ -51,6 +57,28 @@ function slugify(value: string): string {
   );
 }
 
+function plainTextFromHtml(html: string): string {
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/** Nav / TOC label for a page: explicit title, cover labels, first text snippet, or Page N. */
+export function epubNavLabel(story: Story, page: StoryPage, index: number): string {
+  if (page.title?.trim()) return page.title.trim().slice(0, 80);
+  if (story.frontCover && index === 0) return 'Cover';
+  if (story.backCover && index === story.pages.length - 1) return 'Back Cover';
+  for (const block of page.blocks) {
+    if (block.type !== 'text' || !block.html) continue;
+    const text = plainTextFromHtml(block.html);
+    if (text) return text.slice(0, 80);
+  }
+  return `Page ${index + 1}`;
+}
+
 /**
  * Pack a Fanci story as a fixed-layout (pre-paginated) EPUB.
  * Exports text and image blocks only — hotspots, areas/games, VO, cues, and
@@ -61,7 +89,11 @@ export async function packEpub(story: Story, options: PackEpubOptions = {}): Pro
   const pageW = story.pageSize.width;
   const pageH = story.pageSize.height;
   const title = story.title || story.id || 'Fancifully Story';
-  const bookId = `urn:uuid:fanci-${slugify(story.id || 'story')}`;
+  const language = (options.language || story.language || 'en').trim() || 'en';
+  const creator = (options.creator || story.creator || '').trim();
+  const bookId =
+    (options.identifier || '').trim() ||
+    (story.id.startsWith('urn:') ? story.id : `urn:uuid:fanci-${slugify(story.id || 'story')}`);
 
   const files: Record<string, Uint8Array | [Uint8Array, { level: number }]> = {
     ...(options.files
@@ -98,15 +130,16 @@ export async function packEpub(story: Story, options: PackEpubOptions = {}): Pro
     }
   }
 
-  const pageItems: Array<{ id: string; href: string }> = [];
+  const pageItems: Array<{ id: string; href: string; label: string }> = [];
   const manifestItems: string[] = [];
   const spineItems: string[] = [];
 
   story.pages.forEach((page, index) => {
     const id = `page-${index + 1}`;
     const href = `Text/${id}.xhtml`;
-    pageItems.push({ id, href });
-    files[`OEBPS/${href}`] = strToU8(renderPageXhtml(page, story, assetHref));
+    const label = epubNavLabel(story, page, index);
+    pageItems.push({ id, href, label });
+    files[`OEBPS/${href}`] = strToU8(renderPageXhtml(page, story, assetHref, language, label));
     manifestItems.push(
       `<item id="${id}" href="${href}" media-type="application/xhtml+xml"/>`,
     );
@@ -150,12 +183,12 @@ html,body{margin:0;padding:0;width:${pageW}px;height:${pageH}px;overflow:hidden;
   manifestItems.push(`<item id="css" href="Styles/fanci.css" media-type="text/css"/>`);
 
   files['OEBPS/nav.xhtml'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${escapeXml(language)}">
 <head><title>Navigation</title></head>
 <body>
 <nav epub:type="toc" id="toc"><h1>Contents</h1>
 <ol>
-${pageItems.map((p, i) => `<li><a href="${p.href}">Page ${i + 1}</a></li>`).join('\n')}
+${pageItems.map((p) => `<li><a href="${p.href}">${escapeXml(p.label)}</a></li>`).join('\n')}
 </ol>
 </nav>
 </body>
@@ -164,12 +197,16 @@ ${pageItems.map((p, i) => `<li><a href="${p.href}">Page ${i + 1}</a></li>`).join
     `<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>`,
   );
 
+  const creatorXml = creator
+    ? `\n    <dc:creator>${escapeXml(creator)}</dc:creator>`
+    : '';
+
   files['OEBPS/content.opf'] = strToU8(`<?xml version="1.0" encoding="utf-8"?>
 <package version="3.0" unique-identifier="BookId" xmlns="http://www.idpf.org/2007/opf" prefix="rendition: http://www.idpf.org/vocab/rendition/#">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="BookId">${escapeXml(bookId)}</dc:identifier>
-    <dc:title>${escapeXml(title)}</dc:title>
-    <dc:language>en</dc:language>
+    <dc:title>${escapeXml(title)}</dc:title>${creatorXml}
+    <dc:language>${escapeXml(language)}</dc:language>
     <meta property="dcterms:modified">${new Date().toISOString().replace(/\.\d{3}Z$/, 'Z')}</meta>
     <meta property="rendition:layout">pre-paginated</meta>
     <meta property="rendition:orientation">auto</meta>
@@ -217,6 +254,8 @@ function renderPageXhtml(
   page: StoryPage,
   story: Story,
   assetHref: Map<string, string>,
+  language: string,
+  pageTitle: string,
 ): string {
   const { width: pageW, height: pageH } = story.pageSize;
   const bg = page.background?.color ?? '#ffffff';
@@ -252,9 +291,9 @@ function renderPageXhtml(
   }
 
   return `<?xml version="1.0" encoding="utf-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="${escapeXml(language)}">
 <head>
-  <title>${escapeXml(page.id)}</title>
+  <title>${escapeXml(pageTitle)}</title>
   <meta name="viewport" content="width=${pageW}, height=${pageH}"/>
   <link rel="stylesheet" type="text/css" href="../Styles/fanci.css"/>
 </head>

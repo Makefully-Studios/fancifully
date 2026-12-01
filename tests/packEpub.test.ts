@@ -11,6 +11,8 @@ describe('packEpub', () => {
     const story = parseStory({
       id: 'demo',
       title: 'Demo Book',
+      language: 'es',
+      creator: 'Ada Example',
       pageSize: { width: 640, height: 480 },
       frontCover: true,
       fonts: [],
@@ -20,6 +22,7 @@ describe('packEpub', () => {
       pages: [
         {
           id: 'page-1',
+          title: 'Cover',
           background: { color: '#fff' },
           blocks: [
             {
@@ -38,6 +41,7 @@ describe('packEpub', () => {
         },
         {
           id: 'page-2',
+          title: 'Chapter One',
           background: { color: '#eee' },
           blocks: [
             {
@@ -65,10 +69,20 @@ describe('packEpub', () => {
     assert.match(opf, /width=640, height=480/);
     assert.match(opf, /idref="page-1"/);
     assert.match(opf, /idref="page-2"/);
+    assert.match(opf, /<dc:language>es<\/dc:language>/);
+    assert.match(opf, /<dc:creator>Ada Example<\/dc:creator>/);
+    assert.match(opf, /meta name="cover" content="cover-image"/);
+    assert.match(opf, /properties="cover-image"/);
+
+    const nav = strFromU8(entries.get('OEBPS/nav.xhtml')!);
+    assert.match(nav, /lang="es"/);
+    assert.match(nav, />Cover</);
+    assert.match(nav, />Chapter One</);
 
     const page2 = strFromU8(entries.get('OEBPS/Text/page-2.xhtml')!);
     assert.match(page2, /Hello export/);
     assert.match(page2, /font-weight:700/);
+    assert.match(page2, /lang="es"/);
     assert.doesNotMatch(page2, /hotspot/i);
 
     const page1 = strFromU8(entries.get('OEBPS/Text/page-1.xhtml')!);
@@ -78,5 +92,8 @@ describe('packEpub', () => {
     assert.equal(reimported.story.pageSize.width, 640);
     assert.equal(reimported.story.pageSize.height, 480);
     assert.equal(reimported.story.pages.length, 2);
+    assert.equal(reimported.story.language, 'es');
+    assert.equal(reimported.story.creator, 'Ada Example');
+    assert.equal(reimported.story.frontCover, true);
   });
 });

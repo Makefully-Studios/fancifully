@@ -31,7 +31,7 @@ export {
   resolveHighlightClassName,
 } from './sync/pageTriggers.js';
 export { packFanci, downloadBlob, type PackFanciOptions } from './pack/packFanci.js';
-export { packEpub, type PackEpubOptions } from './pack/packEpub.js';
+export { packEpub, epubNavLabel, type PackEpubOptions } from './pack/packEpub.js';
 export {
   DEFAULT_REFLOWABLE_PAGE_SIZE,
   DEFAULT_REFLOWABLE_GUIDES,
