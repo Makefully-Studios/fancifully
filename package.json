@@ -1,6 +1,6 @@
 {
   "name": "@makefully/fancifully",
-  "version": "0.6.1",
+  "version": "1.0.0",
   "description": "DOM-based interactive storybook engine with SpringRoll audio and VO↔text sync.",
   "type": "module",
   "main": "./dist/fancifully.js",
@@ -13,7 +13,6 @@
       "default": "./dist/fancifully.js"
     },
     "./fancifully.css": "./dist/fancifully.css",
-    "./iife": "./dist/fancifully.iife.js",
     "./package.json": "./package.json"
   },
   "files": [

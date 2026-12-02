@@ -129,7 +129,6 @@ jobs:
           body_path: release-notes.md
           files: |
             dist/fancifully.js
-            dist/fancifully.iife.js
             dist/fancifully.css
           fail_on_unmatched_files: true
           generate_release_notes: false

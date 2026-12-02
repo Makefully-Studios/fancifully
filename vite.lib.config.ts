@@ -5,9 +5,8 @@ export default defineConfig({
   build: {
     lib: {
       entry: path.resolve('src/index.ts'),
-      name: 'Fancifully',
-      formats: ['es', 'iife'],
-      fileName: (format) => (format === 'iife' ? 'fancifully.iife.js' : 'fancifully.js'),
+      formats: ['es'],
+      fileName: () => 'fancifully.js',
     },
     cssCodeSplit: false,
     outDir: 'dist',
@@ -17,9 +16,6 @@ export default defineConfig({
       output: {
         exports: 'named',
         assetFileNames: 'fancifully.css',
-        globals: {
-          springroll: 'springroll',
-        },
       },
     },
   },

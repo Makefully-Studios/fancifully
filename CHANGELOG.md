@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.0.0]
+
+### Removed
+
+- IIFE build / `@makefully/fancifully/iife` export (ES module only)
+
+### Changed
+
+- **Breaking:** package is ESM-only; consumers that imported `/iife` or loaded `fancifully.iife.js` must switch to the ES build
+
 ## [0.6.1]
 
 ### Added
