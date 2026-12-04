@@ -228,7 +228,8 @@
 }
 
 .fc-block-text {
-  z-index: 2;
+  /* Above images (1) and attention-art overlays (6) so caption type stays crisp. */
+  z-index: 7;
   line-height: 1.35;
   overflow: hidden;
 }

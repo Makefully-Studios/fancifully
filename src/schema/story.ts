@@ -263,12 +263,37 @@ export const storySchema = z.object({
     .optional(),
   fonts: z
     .array(
-      z.object({
-        family: z.string(),
-        src: z.string(),
-        weight: z.union([z.string(), z.number()]).optional(),
-        style: z.string().optional(),
-      }),
+      z
+        .object({
+          family: z.string().min(1),
+          /**
+           * Embedded / local font file (relative to story baseUrl).
+           * Used when preferred, or as offline fallback after web fails.
+           */
+          src: z.string().optional(),
+          /** Remote font file URL tried when prefer is `web`. */
+          webSrc: z.string().optional(),
+          /**
+           * Remote CSS kit (e.g. Adobe Fonts / Typekit). Loaded once per URL;
+           * if it fails or the face never arrives, falls back to `src`.
+           */
+          stylesheet: z.string().optional(),
+          weight: z.union([z.string(), z.number()]).optional(),
+          style: z.string().optional(),
+          /**
+           * Prefer remote (`web`) or embedded (`embed`).
+           * Default: `web` when `stylesheet` / `webSrc` is set, else `embed`.
+           */
+          prefer: z.enum(['web', 'embed']).optional(),
+        })
+        .superRefine((font, ctx) => {
+          if (!font.src && !font.webSrc && !font.stylesheet) {
+            ctx.addIssue({
+              code: z.ZodIssueCode.custom,
+              message: 'font needs src, webSrc, or stylesheet',
+            });
+          }
+        }),
     )
     .optional()
     .default([]),

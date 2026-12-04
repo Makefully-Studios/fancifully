@@ -74,6 +74,7 @@ export async function packFanci(story: Story, options: PackFanciOptions = {}): P
 
   for (const font of packed.fonts) {
     const src = font.src;
+    if (!src) continue; // stylesheet / webSrc-only faces stay as-is (host/CDN)
     const isRemote =
       /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
     if (isRemote) {

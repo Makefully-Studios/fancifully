@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.5]
+
+### Fixed
+
+- Text blocks stack above `.fc-attention-art` so full-page art highlights no longer wash out captions
+
+## [1.0.4]
+
+### Added
+
+- Story fonts accept remote `stylesheet` (e.g. Adobe Fonts / Typekit) and/or `webSrc`, with optional embedded `src` fallback
+- `prefer: 'web' | 'embed'` — default prefers web when a remote source is set; offline / failed kits fall back to `src`
+
 ## [1.0.3]
 
 ### Added

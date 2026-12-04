@@ -79,6 +79,7 @@ function resolvePackagePath(
 
 function rewriteStoryPaths(story: Story, resolve: (rel: string) => string | undefined): void {
   for (const font of story.fonts) {
+    if (!font.src) continue;
     const url = resolve(font.src);
     if (url) font.src = url;
   }

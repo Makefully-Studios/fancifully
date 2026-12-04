@@ -185,6 +185,42 @@ describe('parseStory', () => {
     assert.equal(story.pages[0].triggers?.[1]?.delayMs, 5000);
   });
 
+  it('accepts webfont stylesheet fonts and requires a source', () => {
+    const story = parseStory({
+      id: 't',
+      pageSize: { width: 100, height: 100 },
+      fonts: [
+        {
+          family: 'sofia-pro',
+          stylesheet: 'https://use.typekit.net/sza3zwp.css',
+          prefer: 'web',
+          weight: 400,
+        },
+        {
+          family: 'sofia-pro',
+          src: 'fonts/sofia-pro-700.woff2',
+          stylesheet: 'https://use.typekit.net/sza3zwp.css',
+          prefer: 'web',
+          weight: 700,
+        },
+      ],
+      pages: [{ id: 'p1', blocks: [] }],
+    });
+    assert.equal(story.fonts.length, 2);
+    assert.equal(story.fonts[0]?.stylesheet, 'https://use.typekit.net/sza3zwp.css');
+    assert.equal(story.fonts[0]?.prefer, 'web');
+    assert.equal(story.fonts[1]?.src, 'fonts/sofia-pro-700.woff2');
+
+    assert.throws(() =>
+      parseStory({
+        id: 't',
+        pageSize: { width: 1, height: 1 },
+        fonts: [{ family: 'Empty' }],
+        pages: [{ id: 'p1', blocks: [] }],
+      }),
+    );
+  });
+
   it('accepts text-block readAloud, voOrder, and toggleReadAloudAutoPlay', () => {
     const story = parseStory({
       id: 't',

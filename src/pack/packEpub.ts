@@ -119,6 +119,7 @@ export async function packEpub(story: Story, options: PackEpubOptions = {}): Pro
 
   for (const font of story.fonts) {
     const src = font.src;
+    if (!src) continue;
     const isRemote =
       /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
     const ext = extensionFromUrl(src, 'woff2');
@@ -161,8 +162,10 @@ export async function packEpub(story: Story, options: PackEpubOptions = {}): Pro
   }
 
   const fontFaceCss = story.fonts
+    .filter((font) => Boolean(font.src))
     .map((font) => {
-      const ext = extensionFromUrl(font.src, 'woff2');
+      const src = font.src!;
+      const ext = extensionFromUrl(src, 'woff2');
       const safe = font.family.replace(/\s+/g, '-');
       const format =
         ext === 'woff' ? 'woff' : ext === 'ttf' ? 'truetype' : ext === 'otf' ? 'opentype' : 'woff2';

@@ -218,7 +218,7 @@ Stories are JSON packages (not a single HTML document). Text may embed HTML; ima
 | `frontCover` | If true, first page is a closed cover (centered); opens with a tween; no blank to its left |
 | `backCover` | If true, last page is a back cover (no blank to its right); can close centered at the end |
 | `hardback` | If true (with a cover flag), cover boards are larger than interior pages so open spreads show a cover rim |
-| `fonts` | Embedded font faces (`family`, `src`, optional weight/style) |
+| `fonts` | Font faces: embedded `src`, optional remote `stylesheet` / `webSrc`, and `prefer: 'web' \| 'embed'` (webfont preferred with offline fall back to `src`) |
 | `assets` | Map of image / audio / vtt / html |
 | `pages[].title` | Optional TOC / EPUB nav label |
 | `pages[].blocks` | `text`, `image`, `hotspot`, `area` with `layout` boxes |
