@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.14]
+
+### Changed
+
+- `fc.drag-match` origin arms stack above idle pieces (`z-index: 2`); dragging pieces still rise above arms
+
 ## [1.0.13]
 
 ### Fixed

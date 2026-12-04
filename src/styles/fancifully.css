@@ -716,7 +716,7 @@
 }
 
 .fc-game-drag-match .fc-game-origin {
-  z-index: 0;
+  z-index: 2;
   pointer-events: none;
 }
 
@@ -772,6 +772,7 @@
 
 .fc-game-drag-match .fc-game-piece.is-dragging,
 .fc-game-drag-match .fc-game-piece.is-stuck {
+  /* Above origin arms while moving; arms sit over idle pieces. */
   z-index: 5;
   cursor: grabbing;
   filter: drop-shadow(0 0.35rem 0.7rem rgba(42, 36, 64, 0.28));
