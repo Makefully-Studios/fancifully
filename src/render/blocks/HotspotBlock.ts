@@ -14,6 +14,29 @@ export function advanceHotspotTaps(
   return { taps: nextTaps, completed, fireComplete: false };
 }
 
+/**
+ * Next sequence step (or null when exhausted). Used by hotspot taps to add a
+ * class to one authored target block per tap.
+ */
+export function nextHotspotSequenceAction(
+  sequenceIndex: number,
+  sequence: { targets: string[]; className?: string } | undefined,
+): { action: TapAction; nextIndex: number } | null {
+  if (!sequence?.targets?.length) return null;
+  if (sequenceIndex < 0 || sequenceIndex >= sequence.targets.length) return null;
+  const target = sequence.targets[sequenceIndex];
+  if (!target) return null;
+  return {
+    action: {
+      addClass: {
+        target,
+        className: sequence.className?.trim() || 'is-revealed',
+      },
+    },
+    nextIndex: sequenceIndex + 1,
+  };
+}
+
 export function renderHotspotBlock(
   block: Extract<StoryBlock, { type: 'hotspot' }>,
   onActions: (actions: TapAction[]) => void,
@@ -28,10 +51,17 @@ export function renderHotspotBlock(
 
   let taps = 0;
   let completed = false;
+  let sequenceIndex = 0;
 
   el.addEventListener('click', (event) => {
     event.stopPropagation();
-    onActions(block.onTap ?? []);
+    const actions = [...(block.onTap ?? [])];
+    const step = nextHotspotSequenceAction(sequenceIndex, block.sequence);
+    if (step) {
+      actions.push(step.action);
+      sequenceIndex = step.nextIndex;
+    }
+    onActions(actions);
     const next = advanceHotspotTaps(taps, completed, block.requiredTaps);
     taps = next.taps;
     completed = next.completed;

@@ -10,6 +10,8 @@ export const layoutBoxSchema = z.object({
   fit: z.enum(['contain', 'cover', 'fill', 'none']).optional(),
   horizontalAlign: z.enum(['left', 'center', 'right']).optional(),
   verticalAlign: z.enum(['top', 'center', 'bottom']).optional(),
+  /** Clockwise rotation in degrees around the box center (CSS `transform`). */
+  rotation: z.number().optional(),
 });
 
 export const cueSchema = z.object({
@@ -172,6 +174,17 @@ const imageBlockSchema = z.object({
   zIndex: zIndexSchema,
 });
 
+/**
+ * Per-tap advance over authored image (or other) blocks: each tap adds
+ * `className` to the next `targets` id (e.g. reveal hearts one-by-one).
+ */
+export const hotspotSequenceSchema = z.object({
+  /** Block ids in tap order. */
+  targets: z.array(z.string().min(1)).min(1),
+  /** Class added to the next target each tap (default `is-revealed`). */
+  className: z.string().min(1).optional().default('is-revealed'),
+});
+
 const hotspotBlockSchema = z.object({
   id: z.string(),
   type: z.literal('hotspot'),
@@ -185,6 +198,12 @@ const hotspotBlockSchema = z.object({
    */
   requiredTaps: z.number().int().positive().optional(),
   onComplete: z.array(tapActionSchema).optional().default([]),
+  /**
+   * Ordered reveal/advance: tap N adds `sequence.className` to
+   * `sequence.targets[N-1]`. Targets are normal page blocks (layout +
+   * rotation editable in the maker).
+   */
+  sequence: hotspotSequenceSchema.optional(),
   ariaLabel: z.string().optional(),
 });
 
@@ -339,6 +358,7 @@ export type StoryAsset = z.infer<typeof assetSchema>;
 export type Cue = z.infer<typeof cueSchema>;
 export type LayoutBox = z.infer<typeof layoutBoxSchema>;
 export type TapAction = z.infer<typeof tapActionSchema>;
+export type HotspotSequence = z.infer<typeof hotspotSequenceSchema>;
 export type ReadAloudAutoPlay = z.infer<typeof readAloudAutoPlaySchema>;
 export type PageHighlight = z.infer<typeof pageHighlightSchema>;
 export type PageHighlightArtItem = z.infer<typeof pageHighlightArtItemSchema>;

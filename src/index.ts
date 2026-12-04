@@ -17,6 +17,7 @@ export {
   type StoryBlock,
   type StoryAsset,
   type TapAction,
+  type HotspotSequence,
   type ReadAloudAutoPlay,
   type PageTrigger,
   type PageHighlight,
@@ -26,6 +27,7 @@ export {
   pageTriggerSchema,
   pageHighlightSchema,
   pageHighlightArtItemSchema,
+  hotspotSequenceSchema,
 } from './schema/story.js';
 export {
   triggerMatchesAutoPlay,

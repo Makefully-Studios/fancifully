@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.21]
+
+### Added
+
+- Hotspot `sequence.targets` — each tap adds `sequence.className` (default `is-revealed`) to the next authored block id in order
+- `layout.rotation` (degrees) for positioned blocks; round-trips through Fabric-like `angle`
+
 ## [1.0.20]
 
 ### Changed

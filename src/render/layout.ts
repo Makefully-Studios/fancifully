@@ -25,12 +25,14 @@ export function applyLayout(el: HTMLElement, box: LayoutBox | undefined): void {
   if (resolved.width) el.style.width = resolved.width;
   if (resolved.height) el.style.height = resolved.height;
 
+  const transforms: string[] = [];
+
   if (box?.horizontalAlign === 'right') {
     el.style.left = 'auto';
     el.style.right = toCssLength(box.x ?? 0);
   } else if (box?.horizontalAlign === 'center') {
     el.style.left = '50%';
-    el.style.transform = `${el.style.transform || ''} translateX(-50%)`.trim();
+    transforms.push('translateX(-50%)');
   }
 
   if (box?.verticalAlign === 'bottom') {
@@ -38,7 +40,19 @@ export function applyLayout(el: HTMLElement, box: LayoutBox | undefined): void {
     el.style.bottom = toCssLength(box.y ?? 0);
   } else if (box?.verticalAlign === 'center') {
     el.style.top = '50%';
-    el.style.transform = `${el.style.transform || ''} translateY(-50%)`.trim();
+    transforms.push('translateY(-50%)');
+  }
+
+  if (box?.rotation != null && Number.isFinite(box.rotation) && box.rotation !== 0) {
+    transforms.push(`rotate(${box.rotation}deg)`);
+    el.style.transformOrigin = 'center center';
+  }
+
+  if (transforms.length > 0) {
+    el.style.transform = transforms.join(' ');
+  } else {
+    el.style.transform = '';
+    el.style.transformOrigin = '';
   }
 }
 

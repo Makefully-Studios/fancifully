@@ -1,4 +1,9 @@
-import type { StoryBlock, StoryPage, TapAction } from '../schema/story.js';
+import type {
+  HotspotSequence,
+  StoryBlock,
+  StoryPage,
+  TapAction,
+} from '../schema/story.js';
 import {
   boxToPixels,
   htmlToPlainText,
@@ -22,6 +27,8 @@ export type FabricLikeObject = {
   height?: number;
   scaleX?: number;
   scaleY?: number;
+  /** Degrees; maps to `layout.rotation` on image (and other) blocks. */
+  angle?: number;
   text?: string;
   fontFamily?: string;
   fontSize?: number;
@@ -37,6 +44,7 @@ export type FabricLikeObject = {
   onTap?: TapAction[];
   onComplete?: TapAction[];
   requiredTaps?: number;
+  sequence?: HotspotSequence;
   game?: string;
   requireComplete?: boolean;
   params?: Record<string, unknown>;
@@ -84,6 +92,8 @@ export type FabricLikeImageDescriptor = {
   className?: string;
   states?: Record<string, string>;
   zIndex?: number;
+  /** Degrees — Fabric `angle` / story `layout.rotation`. */
+  angle?: number;
 };
 
 export type FabricLikeHotspotDescriptor = {
@@ -97,6 +107,7 @@ export type FabricLikeHotspotDescriptor = {
   onTap?: TapAction[];
   onComplete?: TapAction[];
   requiredTaps?: number;
+  sequence?: HotspotSequence;
   className?: string;
   zIndex?: number;
 };
@@ -218,6 +229,9 @@ export function fabricLikeToPage(
       const layout = serializeLayoutBox(left, top, width, height, prevImage?.layout, pageSize);
       const fit = obj.fit ?? prevImage?.layout?.fit;
       if (fit) layout.fit = fit;
+      const rotation = normalizeRotation(obj.angle ?? prevImage?.layout?.rotation);
+      if (rotation != null) layout.rotation = rotation;
+      else delete layout.rotation;
       const className = obj.className ?? prevImage?.className;
       const states = obj.states ?? prevImage?.states;
       nextEditable.push({
@@ -234,6 +248,7 @@ export function fabricLikeToPage(
       const height = Math.round((obj.height ?? 0) * (obj.scaleY ?? 1));
       const prevHotspot = prev && prev.type === 'hotspot' ? prev : undefined;
       const className = obj.className ?? prevHotspot?.className;
+      const sequence = obj.sequence ?? prevHotspot?.sequence;
       nextEditable.push({
         id: blockId,
         type: 'hotspot',
@@ -242,6 +257,7 @@ export function fabricLikeToPage(
         onComplete: obj.onComplete ?? prevHotspot?.onComplete ?? [],
         requiredTaps: obj.requiredTaps ?? prevHotspot?.requiredTaps,
         ariaLabel: obj.ariaLabel ?? prevHotspot?.ariaLabel,
+        ...(sequence ? { sequence } : {}),
         ...(className ? { className } : {}),
         ...zIndexField(obj.zIndex ?? prevHotspot?.zIndex),
       });
@@ -351,6 +367,7 @@ export function pageToFabricLike(
         ...(block.states && Object.keys(block.states).length > 0
           ? { states: block.states }
           : {}),
+        ...angleField(block.layout?.rotation),
         ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'hotspot') {
@@ -366,6 +383,7 @@ export function pageToFabricLike(
         onTap: block.onTap,
         onComplete: block.onComplete,
         requiredTaps: block.requiredTaps,
+        sequence: block.sequence,
         className: block.className,
         ...zIndexField(block.zIndex),
       });
@@ -537,4 +555,15 @@ export function spreadFabricLikeToPages(
 
 function zIndexField(zIndex: number | undefined): { zIndex?: number } {
   return zIndex != null && Number.isFinite(zIndex) ? { zIndex: Math.trunc(zIndex) } : {};
+}
+
+function normalizeRotation(value: number | undefined): number | undefined {
+  if (value == null || !Number.isFinite(value)) return undefined;
+  const rounded = Math.round(value * 1000) / 1000;
+  return rounded === 0 ? undefined : rounded;
+}
+
+function angleField(rotation: number | undefined): { angle?: number } {
+  const normalized = normalizeRotation(rotation);
+  return normalized != null ? { angle: normalized } : {};
 }

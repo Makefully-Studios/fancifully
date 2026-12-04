@@ -83,6 +83,10 @@ describe('parseStory', () => {
               id: 'h1',
               type: 'hotspot',
               requiredTaps: 3,
+              sequence: {
+                targets: ['heart-1', 'heart-2', 'heart-3'],
+                className: 'is-revealed',
+              },
               onTap: [
                 { play: 'sfx' },
                 { toggleClass: { target: 'img1', className: 'on' } },
@@ -98,6 +102,7 @@ describe('parseStory', () => {
               type: 'image',
               asset: 'door-closed',
               states: { open: 'door-open', closed: 'door-closed' },
+              layout: { x: '10%', y: '10%', width: '20%', height: '20%', rotation: -18 },
             },
             {
               id: 'a1',
@@ -115,9 +120,11 @@ describe('parseStory', () => {
     assert.ok(hotspot && hotspot.type === 'hotspot');
     assert.equal(hotspot.requiredTaps, 3);
     assert.equal(hotspot.onTap?.length, 6);
+    assert.deepEqual(hotspot.sequence?.targets, ['heart-1', 'heart-2', 'heart-3']);
     const image = story.pages[0].blocks[1];
     assert.ok(image && image.type === 'image');
     assert.deepEqual(image.states, { open: 'door-open', closed: 'door-closed' });
+    assert.equal(image.layout?.rotation, -18);
     assert.equal(hotspot.onComplete?.length, 1);
     const area = story.pages[0].blocks[2];
     assert.ok(area && area.type === 'area');
