@@ -48,9 +48,20 @@ export type DragMatchZone = {
   zIndex?: number;
 };
 
+/** Non-interactive scenery inside the area (bowl plates, arms, etc.). */
+export type DragMatchLayer = {
+  id: string;
+  asset: string;
+  layout: LayoutBox;
+  /** Stack order within the area. */
+  zIndex?: number;
+};
+
 export type DragMatchParams = {
   pieces: DragMatchPiece[];
   zones: DragMatchZone[];
+  /** Optional absolute scenery layers that share the area stacking context. */
+  layers?: DragMatchLayer[];
 };
 
 /** Default zone row across the upper board (area-relative %). */
@@ -290,7 +301,23 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
     layout: z.layout ?? defaultZoneLayout(i, zoneDraft.length),
   }));
 
-  return { pieces, zones };
+  const layerList = Array.isArray(raw.layers) ? raw.layers : [];
+  const layers: DragMatchLayer[] = [];
+  for (const item of layerList) {
+    if (!item || typeof item !== 'object') continue;
+    const layer = item as Record<string, unknown>;
+    if (typeof layer.id !== 'string' || typeof layer.asset !== 'string') continue;
+    const layout = parseLayoutBox(layer.layout);
+    if (!layout) continue;
+    layers.push({
+      id: layer.id,
+      asset: layer.asset,
+      layout,
+      zIndex: parseZIndex(layer.zIndex),
+    });
+  }
+
+  return { pieces, zones, layers: layers.length ? layers : undefined };
 }
 
 export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
@@ -312,7 +339,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     };
   }
 
-  const { pieces, zones } = params;
+  const { pieces, zones, layers = [] } = params;
   const placedPieces = new Set<string>();
   /** Pieces currently away from origin (dragging or placed). */
   const awayFromOrigin = new Set<string>();
@@ -342,6 +369,24 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     if (atHome) awayFromOrigin.delete(pieceId);
     else awayFromOrigin.add(pieceId);
   };
+
+  for (const layer of layers) {
+    const layerEl = document.createElement('div');
+    layerEl.className = 'fc-game-layer';
+    layerEl.dataset.layerId = layer.id;
+    layerEl.setAttribute('aria-hidden', 'true');
+    applyLayout(layerEl, layer.layout, el);
+    applyItemZIndex(layerEl, layer.zIndex);
+    const url = assetUrl(assets, layer.asset);
+    if (url) {
+      const img = document.createElement('img');
+      img.src = url;
+      img.alt = '';
+      img.draggable = false;
+      layerEl.append(img);
+    }
+    board.append(layerEl);
+  }
 
   for (const zone of zones) {
     const zoneEl = document.createElement('div');
@@ -472,6 +517,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       ignoreStuckUntilUp = false;
       pieceEl.classList.remove('is-placed', 'is-dragging', 'is-stuck');
       applyLayout(pieceEl, piece.layout, el);
+      applyItemZIndex(pieceEl, piece.zIndex);
       if (idleUrl) img.src = idleUrl;
       board.append(pieceEl);
       setOriginState(piece.id, true);
@@ -491,12 +537,16 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       ignoreStuckUntilUp = false;
       placedPieces.add(piece.id);
       pieceEl.classList.remove('is-dragging', 'is-stuck');
-      pieceEl.style.left = '';
-      pieceEl.style.top = '';
-      pieceEl.style.width = '';
-      pieceEl.style.height = '';
+      const zone = zones.find((z) => z.id === zoneEl.dataset.zoneId);
+      const zoneLayout = zone?.layout ?? matchZone?.layout ?? piece.layout;
+      // Stay on the board (not nested in the zone) so authored scenery above the
+      // zone's stacking context cannot hide the piece; raise above the zone.
+      const zoneZ = zone?.zIndex ?? 0;
+      const placedZ = Math.max(zoneZ + 1, piece.zIndex ?? 0);
+      applyLayout(pieceEl, zoneLayout, el);
+      applyItemZIndex(pieceEl, placedZ);
       if (idleUrl) img.src = idleUrl;
-      zoneEl.append(pieceEl);
+      board.append(pieceEl);
       pieceEl.classList.add('is-placed');
       setOriginState(piece.id, false);
       checkDone();
@@ -590,6 +640,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       captureGrab(event);
       placedPieces.delete(piece.id);
       pieceEl.classList.remove('is-placed');
+      applyItemZIndex(pieceEl, piece.zIndex);
       setOriginState(piece.id, false);
       if (heldUrl) img.src = heldUrl;
       board.append(pieceEl);
@@ -730,15 +781,20 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
         const origin = originEls.get(piece.id);
         if (origin) applyLayout(origin.el, piece.origin.layout, el);
       }
-      if (placedPieces.has(piece.id)) continue;
       const pieceEl = pieceHome.get(piece.id);
       if (
-        pieceEl &&
-        !pieceEl.classList.contains('is-dragging') &&
-        !pieceEl.classList.contains('is-stuck')
+        !pieceEl ||
+        pieceEl.classList.contains('is-dragging') ||
+        pieceEl.classList.contains('is-stuck')
       ) {
-        applyLayout(pieceEl, piece.layout, el);
+        continue;
       }
+      if (placedPieces.has(piece.id)) {
+        const zone = zones.find((z) => z.expects === piece.match);
+        if (zone) applyLayout(pieceEl, zone.layout, el);
+        continue;
+      }
+      applyLayout(pieceEl, piece.layout, el);
     }
   };
 

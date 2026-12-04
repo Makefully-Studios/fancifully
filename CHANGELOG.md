@@ -4,6 +4,24 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.18]
+
+### Changed
+
+- `fc.drag-match` keeps dropped pieces on the board sized to their zone and raises `zIndex` above the zone; returning to origin restores the authored piece `zIndex`
+
+## [1.0.17]
+
+### Changed
+
+- Posed attention-art `items` that target an area mount inside that area’s game board, so their `zIndex` can sit directly under paired drag pieces
+
+## [1.0.16]
+
+### Added
+
+- `fc.drag-match` optional `layers[{id,asset,layout,zIndex?}]` for non-interactive scenery that shares the area stacking context with pieces/zones
+
 ## [1.0.15]
 
 ### Added

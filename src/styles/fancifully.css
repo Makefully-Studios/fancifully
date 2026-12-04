@@ -704,7 +704,8 @@
 
 .fc-game-drag-match .fc-game-zone,
 .fc-game-drag-match .fc-game-piece,
-.fc-game-drag-match .fc-game-origin {
+.fc-game-drag-match .fc-game-origin,
+.fc-game-drag-match .fc-game-layer {
   position: absolute;
   box-sizing: border-box;
   margin: 0;
@@ -713,6 +714,19 @@
   border: none;
   border-radius: 0;
   background: transparent;
+}
+
+.fc-game-drag-match .fc-game-layer {
+  pointer-events: none;
+}
+
+.fc-game-drag-match .fc-game-layer > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+  pointer-events: none;
+  user-select: none;
 }
 
 .fc-game-drag-match .fc-game-origin {
@@ -742,15 +756,7 @@
   user-select: none;
 }
 
-.fc-game-drag-match .fc-game-zone > .fc-game-piece.is-placed {
-  position: absolute;
-  inset: 0;
-  left: 0 !important;
-  top: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  z-index: 1;
-}
+/* Placed pieces stay on the board (zone-sized layout + raised z-index in JS). */
 
 .fc-game-piece img,
 .fc-game-unit img,

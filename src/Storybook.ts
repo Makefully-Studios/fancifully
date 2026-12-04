@@ -1202,6 +1202,9 @@ export class Storybook {
       const layers = resolveAttentionArtLayers(trigger);
       if (layers.length > 0) {
         pageEl.querySelectorAll('.fc-attention-art').forEach((el) => el.remove());
+        // When attention targets an area, mount posed layers inside that area's
+        // game board so item zIndex can sit directly under paired pieces.
+        const mountEl = attentionArtMount(page, pageEl, trigger) ?? pageEl;
         let placed = 0;
         for (const layer of layers) {
           const img = this.loaded.assets.images.get(layer.asset);
@@ -1218,7 +1221,7 @@ export class Storybook {
           } else {
             applyZIndex(overlay, layer.zIndex);
           }
-          pageEl.append(overlay);
+          mountEl.append(overlay);
           placed += 1;
         }
         if (placed > 0) return;
@@ -1519,6 +1522,30 @@ type AttentionArtLayer = {
   layout?: LayoutBox;
   zIndex?: number;
 };
+
+/**
+ * Mount posed attention art inside a targeted area's board when possible so
+ * authorable zIndex stacks with drag pieces/layers in the same context.
+ */
+function attentionArtMount(
+  page: StoryPage,
+  pageEl: HTMLElement,
+  trigger: PageTrigger,
+): HTMLElement | null {
+  const targets = trigger.highlight?.targets;
+  if (!Array.isArray(targets) || targets.length !== 1) return null;
+  const targetId = targets[0];
+  if (!targetId) return null;
+  const block = page.blocks.find((item) => item.id === targetId);
+  if (!block || block.type !== 'area') return null;
+  const areaEl = pageEl.querySelector(
+    `[data-block-id="${targetId.replace(/"/g, '\\"')}"]`,
+  ) as HTMLElement | null;
+  if (!areaEl) return null;
+  return (
+    (areaEl.querySelector('.fc-game-board') as HTMLElement | null) ?? areaEl
+  );
+}
 
 /** Prefer `items`; else single `asset` (+ optional layout/zIndex). */
 function resolveAttentionArtLayers(trigger: PageTrigger): AttentionArtLayer[] {
