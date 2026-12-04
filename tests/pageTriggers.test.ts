@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { StoryPage } from '../src/schema/story.ts';
 import {
   defaultHighlightTargets,
+  filterTriggersForUnmetInteraction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
@@ -104,5 +105,22 @@ describe('pageTriggers helpers', () => {
     };
     assert.equal(trigger.highlight.items?.[0]?.asset, 'hl-a');
     assert.equal(trigger.highlight.items?.[0]?.zIndex, 3);
+  });
+
+  it('filters prompts for pages already interacted with', () => {
+    const items = [
+      { page: { id: 'page-01' }, trigger: { when: 'afterReadAloud' as const } },
+      { page: { id: 'page-02' }, trigger: { when: 'afterReadAloud' as const } },
+    ];
+    assert.deepEqual(
+      filterTriggersForUnmetInteraction(items, new Set(['page-01'])).map(
+        (x) => x.page.id,
+      ),
+      ['page-02'],
+    );
+    assert.deepEqual(
+      filterTriggersForUnmetInteraction(items, new Set(['page-01', 'page-02'])),
+      [],
+    );
   });
 });

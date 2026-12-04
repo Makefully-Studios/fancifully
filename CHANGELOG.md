@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.20]
+
+### Changed
+
+- Skip after-read-aloud / delayed page-enter highlight and instruction VO when the page hotspot or area was already interacted with (e.g. during story VO)
+
+## [1.0.19]
+
+### Changed
+
+- Removed the default `.fc-block-hotspot:hover` tint so clickable scene art stays visually clean
+
 ## [1.0.18]
 
 ### Changed

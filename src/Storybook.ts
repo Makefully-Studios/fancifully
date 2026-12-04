@@ -48,6 +48,7 @@ import {
   type LoadProgress,
 } from './springroll/loading.js';
 import {
+  filterTriggersForUnmetInteraction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
@@ -187,6 +188,8 @@ export class Storybook {
   private readAloudPhase: 'idle' | 'story' | 'instruction' = 'idle';
   private triggerTimers: ReturnType<typeof setTimeout>[] = [];
   private attentionClassNames = new Set<string>();
+  /** Pages where the reader already used the hotspot/area (skip ix prompt). */
+  private interactedPageIds = new Set<string>();
   private btnPrev: HTMLButtonElement;
   private btnRead: HTMLButtonElement;
   private btnNext: HTMLButtonElement;
@@ -1122,7 +1125,13 @@ export class Storybook {
   private clearPageTriggers(): void {
     for (const timer of this.triggerTimers) clearTimeout(timer);
     this.triggerTimers = [];
+    this.interactedPageIds.clear();
     this.clearAttention();
+  }
+
+  private markPageInteracted(pageId: string): void {
+    if (!pageId) return;
+    this.interactedPageIds.add(pageId);
   }
 
   private clearAttention(): void {
@@ -1160,14 +1169,19 @@ export class Storybook {
       }
     }
 
-    if (matching.length === 0) {
+    const pending = filterTriggersForUnmetInteraction(
+      matching,
+      this.interactedPageIds,
+    );
+
+    if (pending.length === 0) {
       this.tryBookAdvance();
       return;
     }
 
     let hasInstruction = false;
     let maxDelay = 0;
-    for (const { page, trigger } of matching) {
+    for (const { page, trigger } of pending) {
       if (trigger.readAloud) hasInstruction = true;
       const delay = trigger.delayMs ?? 0;
       maxDelay = Math.max(maxDelay, delay);
@@ -1185,6 +1199,11 @@ export class Storybook {
   }
 
   private fireTrigger(page: StoryPage, trigger: PageTrigger): void {
+    // Race: interaction during delay after story VO (or before pageEnter hint).
+    if (this.interactedPageIds.has(page.id)) {
+      if (trigger.readAloud) this.tryBookAdvance();
+      return;
+    }
     if (trigger.highlight) {
       this.applyAttention(page, trigger);
     }
@@ -1308,6 +1327,8 @@ export class Storybook {
 
   private handleTapActions(actions: TapAction[], pageEl: HTMLElement): void {
     if (this.navLocked) return;
+    const pageId = pageEl.getAttribute('data-page-id');
+    if (pageId) this.markPageInteracted(pageId);
     this.clearAttention();
     for (const action of actions) {
       if ('play' in action) {
@@ -1446,6 +1467,7 @@ export class Storybook {
             onComplete: () => {
               if (session.complete) return;
               session.complete = true;
+              this.markPageInteracted(session.pageId);
               this.clearAttention();
               this.syncChromeNavState();
               this.emit('areacomplete', {
@@ -1454,7 +1476,10 @@ export class Storybook {
                 game: session.game,
               });
             },
-            onInteract: () => this.clearAttention(),
+            onInteract: () => {
+              this.markPageInteracted(session.pageId);
+              this.clearAttention();
+            },
           });
           if (abort.signal.aborted) {
             handle?.destroy();

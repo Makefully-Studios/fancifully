@@ -1,6 +1,6 @@
 {
   "name": "@makefully/fancifully",
-  "version": "1.0.19",
+  "version": "1.0.20",
   "description": "DOM-based interactive storybook engine with SpringRoll audio and VO↔text sync.",
   "type": "module",
   "main": "./dist/fancifully.js",

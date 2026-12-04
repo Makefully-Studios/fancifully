@@ -33,3 +33,13 @@ export function resolveHighlightTargets(
 export function resolveHighlightClassName(trigger: PageTrigger): string {
   return trigger.highlight?.className?.trim() || 'fc-attention';
 }
+
+/**
+ * Drop page prompts (highlight / instruction VO) when the reader already
+ * completed the page interaction (e.g. tapped the hotspot during story VO).
+ */
+export function filterTriggersForUnmetInteraction<
+  T extends { page: Pick<StoryPage, 'id'> },
+>(items: readonly T[], interactedPageIds: ReadonlySet<string>): T[] {
+  return items.filter(({ page }) => !interactedPageIds.has(page.id));
+}
