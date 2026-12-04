@@ -8,6 +8,7 @@ export function renderImageBlock(
   const el = document.createElement('div');
   el.className = `fc-block fc-block-image${block.className ? ` ${block.className}` : ''}`;
   el.dataset.blockId = block.id;
+  el.dataset.asset = block.asset;
   applyLayout(el, block.layout);
 
   const img = document.createElement('img');

@@ -89,8 +89,15 @@ describe('parseStory', () => {
                 { addClass: { target: 'img1', className: 'revealed' } },
                 { removeClass: { target: 'img1', className: 'hidden' } },
                 { replayClass: { target: 'hearts', className: 'burst' } },
+                { setAsset: { target: 'img1', asset: 'door-open' } },
               ],
               onComplete: [{ play: 'done' }],
+            },
+            {
+              id: 'img1',
+              type: 'image',
+              asset: 'door-closed',
+              states: { open: 'door-open', closed: 'door-closed' },
             },
             {
               id: 'a1',
@@ -107,9 +114,12 @@ describe('parseStory', () => {
     const hotspot = story.pages[0].blocks[0];
     assert.ok(hotspot && hotspot.type === 'hotspot');
     assert.equal(hotspot.requiredTaps, 3);
-    assert.equal(hotspot.onTap?.length, 5);
+    assert.equal(hotspot.onTap?.length, 6);
+    const image = story.pages[0].blocks[1];
+    assert.ok(image && image.type === 'image');
+    assert.deepEqual(image.states, { open: 'door-open', closed: 'door-closed' });
     assert.equal(hotspot.onComplete?.length, 1);
-    const area = story.pages[0].blocks[1];
+    const area = story.pages[0].blocks[2];
     assert.ok(area && area.type === 'area');
     assert.equal(area.game, 'demo.sort');
     assert.equal(area.requireComplete, true);

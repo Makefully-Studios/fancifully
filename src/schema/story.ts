@@ -46,6 +46,13 @@ const classTargetSchema = z.object({
 
 export const readAloudAutoPlaySchema = z.enum(['off', 'page', 'book']);
 
+const setAssetTargetSchema = z.object({
+  /** Image (or other `<img>`-hosting) block id. */
+  target: z.string(),
+  /** Story asset id to show. */
+  asset: z.string(),
+});
+
 export const tapActionSchema = z.union([
   z.object({ play: z.string() }),
   z.object({ toggleClass: classTargetSchema }),
@@ -53,6 +60,8 @@ export const tapActionSchema = z.union([
   z.object({ removeClass: classTargetSchema }),
   /** Remove then re-add on the next frame so CSS bursts can fire every tap. */
   z.object({ replayClass: classTargetSchema }),
+  /** Swap the `<img>` src on a target image block to another loaded asset. */
+  z.object({ setAsset: setAssetTargetSchema }),
   /**
    * Cycle host read-aloud auto-play through the listed modes
    * (e.g. `["page","off"]`).
@@ -125,6 +134,12 @@ const imageBlockSchema = z.object({
   id: z.string(),
   type: z.literal('image'),
   asset: z.string(),
+  /**
+   * Named alternate assets for this image (e.g. `{ open: 'door-open' }`).
+   * Runtime swaps still use the `setAsset` tap action; this map is for
+   * authoring / editor convenience.
+   */
+  states: z.record(z.string().min(1)).optional(),
   layout: layoutBoxSchema.optional().default({}),
   className: z.string().optional(),
 });

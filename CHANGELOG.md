@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.3]
+
+### Added
+
+- Hotspot `setAsset: { target, asset }` action swaps an image block’s displayed asset at runtime
+- Optional image block `states` map for named alternate assets (authoring / editor)
+
 ## [1.0.2]
 
 ### Added

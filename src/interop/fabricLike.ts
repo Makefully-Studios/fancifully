@@ -42,6 +42,8 @@ export type FabricLikeObject = {
   params?: Record<string, unknown>;
   /** Image / hotspot CSS class (round-trips through Fabric customProperties). */
   className?: string;
+  /** Named alternate image assets (`states` on image blocks). */
+  states?: Record<string, string>;
 };
 
 export type FabricLikePage = {
@@ -77,6 +79,7 @@ export type FabricLikeImageDescriptor = {
   src?: string;
   fit?: 'contain' | 'cover' | 'fill' | 'none';
   className?: string;
+  states?: Record<string, string>;
 };
 
 export type FabricLikeHotspotDescriptor = {
@@ -209,12 +212,14 @@ export function fabricLikeToPage(
       const fit = obj.fit ?? prevImage?.layout?.fit;
       if (fit) layout.fit = fit;
       const className = obj.className ?? prevImage?.className;
+      const states = obj.states ?? prevImage?.states;
       nextEditable.push({
         id: blockId,
         type: 'image',
         asset: assetId,
         layout,
         ...(className ? { className } : {}),
+        ...(states && Object.keys(states).length > 0 ? { states } : {}),
       });
     } else if (blockType === 'hotspot') {
       const width = Math.round((obj.width ?? 0) * (obj.scaleX ?? 1));
@@ -332,6 +337,9 @@ export function pageToFabricLike(
         src: imgEl.src,
         fit: block.layout?.fit,
         className: block.className,
+        ...(block.states && Object.keys(block.states).length > 0
+          ? { states: block.states }
+          : {}),
       });
     } else if (block.type === 'hotspot') {
       const box = boxToPixels(block.layout, pageSize);

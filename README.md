@@ -238,7 +238,10 @@ Stories are JSON packages (not a single HTML document). Text may embed HTML; ima
 | `{ addClass: { target, className } }` | Add a class (one-way reveal) |
 | `{ removeClass: { target, className } }` | Remove a class |
 | `{ replayClass: { target, className } }` | Remove then re-add next frame (CSS bursts every tap) |
+| `{ setAsset: { target, asset } }` | Swap an image block’s `<img>` to another loaded asset id (door open, scene finish, …) |
 | `{ toggleReadAloudAutoPlay: ['page','off'] }` | Cycle host `readAloudAutoPlay` through the listed modes; hotspot gets `is-autoplay-off` when mode is `off` |
+
+Image blocks may also declare optional `states: { name: assetId }` as an authoring map of alternate assets; runtime swaps still use `setAsset`.
 
 Optional `requiredTaps` counts taps; after N taps, `onComplete` runs **once** (each tap still runs `onTap`). Optional `className` is applied on the hotspot element.
 

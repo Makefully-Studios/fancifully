@@ -1306,6 +1306,8 @@ export class Storybook {
         this.applyClassAction(pageEl, action.removeClass, 'remove');
       } else if ('replayClass' in action) {
         this.applyClassAction(pageEl, action.replayClass, 'replay');
+      } else if ('setAsset' in action) {
+        this.applySetAsset(pageEl, action.setAsset);
       } else if ('toggleReadAloudAutoPlay' in action) {
         const modes = action.toggleReadAloudAutoPlay;
         if (modes.length < 2) continue;
@@ -1314,6 +1316,22 @@ export class Storybook {
         this.setReadAloudAutoPlay(next);
       }
     }
+  }
+
+  private applySetAsset(
+    pageEl: HTMLElement,
+    spec: { target: string; asset: string },
+  ): void {
+    const target = pageEl.querySelector(`[data-block-id="${spec.target.replace(/"/g, '\\"')}"]`);
+    if (!(target instanceof HTMLElement)) return;
+    const img = target.matches('img')
+      ? target
+      : target.querySelector('img');
+    if (!(img instanceof HTMLImageElement)) return;
+    const loaded = this.loaded.assets.images.get(spec.asset);
+    if (!loaded?.src) return;
+    img.src = loaded.src;
+    target.dataset.asset = spec.asset;
   }
 
   private applyClassAction(
