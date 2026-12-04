@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.7]
+
+### Changed
+
+- `fc.drag-match` is absolute-only: each piece/zone uses a page-style `LayoutBox` relative to the area (flex tray / `tray` removed)
+
+### Added
+
+- Optional `group`, `heldAsset`, `idleAsset` on drag-match pieces; `group` on zones
+
 ## [1.0.6]
 
 ### Added

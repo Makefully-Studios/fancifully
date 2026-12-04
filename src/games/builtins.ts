@@ -5,6 +5,11 @@ import { registerPageGame } from './PageGame.js';
 export { COUNT_UNITS_GAME_ID, DRAG_MATCH_GAME_ID };
 export type { CountUnitsParams } from './countUnits.js';
 export type { DragMatchParams, DragMatchPiece, DragMatchZone } from './dragMatch.js';
+export {
+  defaultPieceLayout,
+  defaultZoneLayout,
+  layoutBoxToAreaPercent,
+} from './dragMatch.js';
 
 /** Built-in area game ids shipped with fancifully (book-stored composables). */
 export const BUILTIN_PAGE_GAME_IDS = [DRAG_MATCH_GAME_ID, COUNT_UNITS_GAME_ID] as const;

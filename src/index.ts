@@ -21,6 +21,7 @@ export {
   type PageTrigger,
   type PageHighlight,
   type Cue,
+  type LayoutBox,
   pageTriggerSchema,
   pageHighlightSchema,
 } from './schema/story.js';
@@ -103,6 +104,9 @@ export {
   BUILTIN_PAGE_GAME_IDS,
   DRAG_MATCH_GAME_ID,
   COUNT_UNITS_GAME_ID,
+  defaultPieceLayout,
+  defaultZoneLayout,
+  layoutBoxToAreaPercent,
   type DragMatchParams,
   type DragMatchPiece,
   type DragMatchZone,

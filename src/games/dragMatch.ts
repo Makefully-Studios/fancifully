@@ -1,3 +1,5 @@
+import type { LayoutBox } from '../schema/story.js';
+import { boxToPixels } from '../layout/layoutUnits.js';
 import type { PageGameContext, PageGameHandle } from './PageGame.js';
 
 export const DRAG_MATCH_GAME_ID = 'fc.drag-match';
@@ -8,6 +10,14 @@ export type DragMatchPiece = {
   /** Match key compared to `zone.expects`. */
   match: string;
   label?: string;
+  /** Authoring / Tools grouping key. */
+  group?: string;
+  /** Box relative to the area — same `LayoutBox` units as page blocks (`%` / px). */
+  layout: LayoutBox;
+  /** Shown while dragging; falls back to `asset`. */
+  heldAsset?: string;
+  /** Idle art; falls back to `asset`. */
+  idleAsset?: string;
 };
 
 export type DragMatchZone = {
@@ -15,14 +25,38 @@ export type DragMatchZone = {
   asset?: string;
   expects: string;
   label?: string;
+  group?: string;
+  layout: LayoutBox;
 };
 
 export type DragMatchParams = {
   pieces: DragMatchPiece[];
   zones: DragMatchZone[];
-  /** Tray (pieces) before zones, or after. Default `after`. */
-  tray?: 'before' | 'after';
 };
+
+/** Default zone row across the upper board (area-relative %). */
+export function defaultZoneLayout(index: number, count: number): LayoutBox {
+  const n = Math.max(1, count);
+  const slot = 90 / n;
+  return {
+    x: `${5 + index * slot}%`,
+    y: '10%',
+    width: `${Math.max(8, slot - 2)}%`,
+    height: '42%',
+  };
+}
+
+/** Default piece row across the lower board (area-relative %). */
+export function defaultPieceLayout(index: number, count: number): LayoutBox {
+  const n = Math.max(1, count);
+  const slot = 90 / n;
+  return {
+    x: `${5 + index * slot}%`,
+    y: '72%',
+    width: `${Math.max(8, slot - 2)}%`,
+    height: '22%',
+  };
+}
 
 function assetUrl(
   assets: PageGameContext['assets'],
@@ -66,6 +100,57 @@ function dropTargetAt(
   return best;
 }
 
+function parseLayoutBox(raw: unknown): LayoutBox | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const box = raw as Record<string, unknown>;
+  const hasAny =
+    box.x != null || box.y != null || box.width != null || box.height != null;
+  if (!hasAny) return undefined;
+  return {
+    x: typeof box.x === 'number' || typeof box.x === 'string' ? box.x : 0,
+    y: typeof box.y === 'number' || typeof box.y === 'string' ? box.y : 0,
+    width: typeof box.width === 'number' || typeof box.width === 'string' ? box.width : undefined,
+    height:
+      typeof box.height === 'number' || typeof box.height === 'string' ? box.height : undefined,
+  };
+}
+
+/** Resolve a layout box into CSS % of the area (matches page block % authoring). */
+export function layoutBoxToAreaPercent(
+  layout: LayoutBox,
+  areaSize: { width: number; height: number },
+): { x: number; y: number; width: number; height: number } {
+  const w = Math.max(1, areaSize.width);
+  const h = Math.max(1, areaSize.height);
+  const box = boxToPixels(
+    {
+      x: layout.x ?? 0,
+      y: layout.y ?? 0,
+      width: layout.width ?? '20%',
+      height: layout.height ?? '20%',
+    },
+    { width: w, height: h },
+  );
+  return {
+    x: (box.x / w) * 100,
+    y: (box.y / h) * 100,
+    width: (box.width / w) * 100,
+    height: (box.height / h) * 100,
+  };
+}
+
+function applyLayout(el: HTMLElement, layout: LayoutBox, area: HTMLElement): void {
+  const rect = area.getBoundingClientRect();
+  const pct = layoutBoxToAreaPercent(layout, {
+    width: Math.max(1, rect.width),
+    height: Math.max(1, rect.height),
+  });
+  el.style.left = `${pct.x}%`;
+  el.style.top = `${pct.y}%`;
+  el.style.width = `${pct.width}%`;
+  el.style.height = `${pct.height}%`;
+}
+
 function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams | null {
   if (!raw) return null;
   const pieceList = Array.isArray(raw.pieces) ? raw.pieces : [];
@@ -77,7 +162,7 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
         ? raw.piles
         : [];
 
-  const pieces: DragMatchPiece[] = [];
+  const pieceDraft: Array<Omit<DragMatchPiece, 'layout'> & { layout?: LayoutBox }> = [];
   for (const item of pieceList) {
     if (!item || typeof item !== 'object') continue;
     const p = item as Record<string, unknown>;
@@ -88,30 +173,45 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
         : typeof p.shape === 'string'
           ? p.shape
           : p.id;
-    pieces.push({
+    pieceDraft.push({
       id: p.id,
       asset: p.asset,
       match,
       label: typeof p.label === 'string' ? p.label : undefined,
+      group: typeof p.group === 'string' ? p.group : undefined,
+      layout: parseLayoutBox(p.layout),
+      heldAsset: typeof p.heldAsset === 'string' ? p.heldAsset : undefined,
+      idleAsset: typeof p.idleAsset === 'string' ? p.idleAsset : undefined,
     });
   }
 
-  const zones: DragMatchZone[] = [];
+  const zoneDraft: Array<Omit<DragMatchZone, 'layout'> & { layout?: LayoutBox }> = [];
   for (const item of zoneList) {
     if (!item || typeof item !== 'object') continue;
     const z = item as Record<string, unknown>;
     if (typeof z.id !== 'string' || typeof z.expects !== 'string') continue;
-    zones.push({
+    zoneDraft.push({
       id: z.id,
       expects: z.expects,
       asset: typeof z.asset === 'string' ? z.asset : undefined,
       label: typeof z.label === 'string' ? z.label : undefined,
+      group: typeof z.group === 'string' ? z.group : undefined,
+      layout: parseLayoutBox(z.layout),
     });
   }
 
-  if (pieces.length === 0 || zones.length === 0) return null;
-  const tray = raw.tray === 'before' || raw.tray === 'after' ? raw.tray : 'after';
-  return { pieces, zones, tray };
+  if (pieceDraft.length === 0 || zoneDraft.length === 0) return null;
+
+  const pieces: DragMatchPiece[] = pieceDraft.map((p, i) => ({
+    ...p,
+    layout: p.layout ?? defaultPieceLayout(i, pieceDraft.length),
+  }));
+  const zones: DragMatchZone[] = zoneDraft.map((z, i) => ({
+    ...z,
+    layout: z.layout ?? defaultZoneLayout(i, zoneDraft.length),
+  }));
+
+  return { pieces, zones };
 }
 
 export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
@@ -133,21 +233,21 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     };
   }
 
-  const { pieces, zones, tray = 'after' } = params;
+  const { pieces, zones } = params;
   const placedPieces = new Set<string>();
 
   const board = document.createElement('div');
   board.className = 'fc-game-board';
 
-  const zoneRow = document.createElement('div');
-  zoneRow.className = 'fc-game-zones';
   const zoneEls: HTMLElement[] = [];
+  const pieceHome = new Map<string, HTMLElement>();
 
   for (const zone of zones) {
     const zoneEl = document.createElement('div');
     zoneEl.className = 'fc-game-zone';
     zoneEl.dataset.zoneId = zone.id;
     zoneEl.dataset.expects = zone.expects;
+    applyLayout(zoneEl, zone.layout, el);
     const url = assetUrl(assets, zone.asset);
     if (url) {
       const img = document.createElement('img');
@@ -162,12 +262,9 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       label.textContent = zone.label;
       zoneEl.append(label);
     }
-    zoneRow.append(zoneEl);
+    board.append(zoneEl);
     zoneEls.push(zoneEl);
   }
-
-  const pieceRow = document.createElement('div');
-  pieceRow.className = 'fc-game-pieces';
 
   const checkDone = () => {
     if (placedPieces.size < pieces.length || signal.aborted) return;
@@ -181,14 +278,17 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     pieceEl.dataset.pieceId = piece.id;
     pieceEl.dataset.match = piece.match;
     if (piece.label) pieceEl.setAttribute('aria-label', piece.label);
-    const url = assetUrl(assets, piece.asset);
-    if (url) {
-      const img = document.createElement('img');
-      img.src = url;
-      img.alt = piece.label ?? piece.id;
-      img.draggable = false;
-      pieceEl.append(img);
-    }
+    applyLayout(pieceEl, piece.layout, el);
+    pieceHome.set(piece.id, pieceEl);
+
+    const idleUrl = assetUrl(assets, piece.idleAsset ?? piece.asset);
+    const heldUrl = assetUrl(assets, piece.heldAsset ?? piece.asset);
+    const img = document.createElement('img');
+    img.alt = piece.label ?? piece.id;
+    img.draggable = false;
+    if (idleUrl) img.src = idleUrl;
+    pieceEl.append(img);
+
     if (piece.label) {
       const label = document.createElement('span');
       label.className = 'fc-game-piece-label';
@@ -197,13 +297,21 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     }
 
     let dragging = false;
+    let dragW = '';
+    let dragH = '';
+
+    const home = () => {
+      pieceEl.classList.remove('is-placed', 'is-dragging');
+      applyLayout(pieceEl, piece.layout, el);
+      if (idleUrl) img.src = idleUrl;
+      board.append(pieceEl);
+    };
 
     const bounceHome = () => {
       pieceEl.classList.add('is-bounce');
       window.setTimeout(() => pieceEl.classList.remove('is-bounce'), 280);
-      pieceEl.classList.remove('is-placed');
       placedPieces.delete(piece.id);
-      pieceRow.append(pieceEl);
+      home();
     };
 
     const onPointerDown = (event: PointerEvent) => {
@@ -215,9 +323,14 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       pieceEl.classList.remove('is-placed');
       pieceEl.setPointerCapture(event.pointerId);
       pieceEl.classList.add('is-dragging');
+      if (heldUrl) img.src = heldUrl;
+      dragW = pieceEl.style.width;
+      dragH = pieceEl.style.height;
       const pos = pointerPos(board, event);
       pieceEl.style.left = `${pos.x}%`;
       pieceEl.style.top = `${pos.y}%`;
+      pieceEl.style.width = dragW;
+      pieceEl.style.height = dragH;
       board.append(pieceEl);
     };
 
@@ -235,21 +348,20 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       dragging = false;
       const zoneEl = dropTargetAt(event.clientX, event.clientY, zoneEls);
       pieceEl.classList.remove('is-dragging');
-      pieceEl.style.left = '';
-      pieceEl.style.top = '';
 
       if (zoneEl?.dataset.expects === piece.match) {
         placedPieces.add(piece.id);
+        pieceEl.style.left = '';
+        pieceEl.style.top = '';
+        pieceEl.style.width = '';
+        pieceEl.style.height = '';
+        if (idleUrl) img.src = idleUrl;
         zoneEl.append(pieceEl);
         pieceEl.classList.add('is-placed');
         checkDone();
         return;
       }
 
-      if (zoneEl) {
-        bounceHome();
-        return;
-      }
       bounceHome();
     };
 
@@ -257,15 +369,38 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     pieceEl.addEventListener('pointermove', onPointerMove);
     pieceEl.addEventListener('pointerup', onPointerUp);
     pieceEl.addEventListener('pointercancel', onPointerUp);
-    pieceRow.append(pieceEl);
+    board.append(pieceEl);
   }
 
-  if (tray === 'before') board.append(pieceRow, zoneRow);
-  else board.append(zoneRow, pieceRow);
   el.append(board);
+
+  const syncLayouts = () => {
+    for (const zone of zones) {
+      const zoneEl = zoneEls.find((z) => z.dataset.zoneId === zone.id);
+      if (zoneEl && !zoneEl.querySelector('.fc-game-piece.is-placed')) {
+        applyLayout(zoneEl, zone.layout, el);
+      } else if (zoneEl) {
+        applyLayout(zoneEl, zone.layout, el);
+      }
+    }
+    for (const piece of pieces) {
+      if (placedPieces.has(piece.id)) continue;
+      const pieceEl = pieceHome.get(piece.id);
+      if (pieceEl && !pieceEl.classList.contains('is-dragging')) {
+        applyLayout(pieceEl, piece.layout, el);
+      }
+    }
+  };
+
+  const ro =
+    typeof ResizeObserver !== 'undefined'
+      ? new ResizeObserver(() => syncLayouts())
+      : null;
+  ro?.observe(el);
 
   return {
     destroy() {
+      ro?.disconnect();
       el.replaceChildren();
       el.classList.remove('fc-game', 'fc-game-drag-match');
     },
