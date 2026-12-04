@@ -25,9 +25,12 @@ import type { LayoutMode } from './nav/layoutMode.js';
 import { Pager, type PagerEvents } from './nav/Pager.js';
 import { packEpub } from './pack/packEpub.js';
 import { downloadBlob, packFanci } from './pack/packFanci.js';
+import { applyLayout, applyZIndex } from './render/layout.js';
 import { SpreadView, type StageZoom } from './render/SpreadView.js';
 import type {
   Cue,
+  LayoutBox,
+  PageHighlightArtItem,
   PageTrigger,
   ReadAloudAutoPlay,
   Story,
@@ -1196,17 +1199,29 @@ export class Storybook {
 
     const mode = trigger.highlight?.mode ?? 'rect';
     if (mode === 'art') {
-      const assetId = trigger.highlight?.asset?.trim();
-      const img = assetId ? this.loaded.assets.images.get(assetId) : undefined;
-      if (img?.src) {
+      const layers = resolveAttentionArtLayers(trigger);
+      if (layers.length > 0) {
         pageEl.querySelectorAll('.fc-attention-art').forEach((el) => el.remove());
-        const overlay = document.createElement('img');
-        overlay.className = 'fc-attention-art';
-        overlay.src = img.src;
-        overlay.alt = '';
-        overlay.draggable = false;
-        pageEl.append(overlay);
-        return;
+        let placed = 0;
+        for (const layer of layers) {
+          const img = this.loaded.assets.images.get(layer.asset);
+          if (!img?.src) continue;
+          const overlay = document.createElement('img');
+          overlay.className = 'fc-attention-art';
+          overlay.alt = '';
+          overlay.draggable = false;
+          overlay.src = img.src;
+          if (layer.layout) {
+            overlay.classList.add('fc-attention-art--posed');
+            applyLayout(overlay, layer.layout);
+            applyZIndex(overlay, layer.zIndex ?? 3);
+          } else {
+            applyZIndex(overlay, layer.zIndex);
+          }
+          pageEl.append(overlay);
+          placed += 1;
+        }
+        if (placed > 0) return;
       }
       // Missing art asset — fall through to rect pulse.
     }
@@ -1496,4 +1511,35 @@ function primeSpringrollListeners(app: SpringrollLike): void {
   state.sfxVolume?.subscribe(() => undefined);
   state.musicVolume?.subscribe(() => undefined);
   state.captionsMuted?.subscribe(() => undefined);
+}
+
+type AttentionArtLayer = {
+  asset: string;
+  layout?: LayoutBox;
+  zIndex?: number;
+};
+
+/** Prefer `items`; else single `asset` (+ optional layout/zIndex). */
+function resolveAttentionArtLayers(trigger: PageTrigger): AttentionArtLayer[] {
+  const highlight = trigger.highlight;
+  if (!highlight) return [];
+  const items = highlight.items;
+  if (Array.isArray(items) && items.length > 0) {
+    return items
+      .filter((item): item is PageHighlightArtItem => Boolean(item?.asset && item.layout))
+      .map((item) => ({
+        asset: item.asset,
+        layout: item.layout,
+        zIndex: item.zIndex ?? highlight.zIndex,
+      }));
+  }
+  const asset = highlight.asset?.trim();
+  if (!asset) return [];
+  return [
+    {
+      asset,
+      layout: highlight.layout,
+      zIndex: highlight.zIndex,
+    },
+  ];
 }

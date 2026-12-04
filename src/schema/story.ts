@@ -76,16 +76,35 @@ const readAloudSpecSchema = z.object({
   cues: z.union([z.string(), z.array(cueSchema)]).optional(),
 });
 
+/** One positioned attention-art layer (`highlight.mode: 'art'`). */
+export const pageHighlightArtItemSchema = z.object({
+  id: z.string().optional(),
+  asset: z.string().min(1),
+  /** Page-relative box — same `LayoutBox` units as blocks. Omit only via top-level `asset` full-bleed. */
+  layout: layoutBoxSchema,
+  /** Stack order among page layers (e.g. under pieces, over background). */
+  zIndex: z.number().int().optional(),
+});
+
 export const pageHighlightSchema = z.object({
   /** Block ids to mark; default: all hotspot + area ids on the page. */
   targets: z.array(z.string()).optional(),
   /**
    * `rect` = bordered pulse on targets (default).
-   * `art` = full-page image overlay from `asset` (falls back to rect if missing).
+   * `art` = image overlay(s) from `items` and/or `asset` (falls back to rect if missing).
    */
   mode: z.enum(['rect', 'art']).optional().default('rect'),
-  /** Image asset id for `mode: 'art'` (typically a highlight PNG). */
+  /**
+   * Single art asset. Full-bleed when `layout` is omitted; otherwise positioned
+   * like a page image. Prefer `items` when multiple layers are needed.
+   */
   asset: z.string().optional(),
+  /** Position for single `asset` (omit = full-page bleed). */
+  layout: layoutBoxSchema.optional(),
+  /** Stack order for single `asset`, or default when an item omits `zIndex`. */
+  zIndex: z.number().int().optional(),
+  /** Positioned art layers (layout + optional zIndex each). */
+  items: z.array(pageHighlightArtItemSchema).optional(),
   /** CSS class applied to targets in `rect` mode (default `fc-attention`). */
   className: z.string().min(1).optional().default('fc-attention'),
 });
@@ -322,6 +341,7 @@ export type LayoutBox = z.infer<typeof layoutBoxSchema>;
 export type TapAction = z.infer<typeof tapActionSchema>;
 export type ReadAloudAutoPlay = z.infer<typeof readAloudAutoPlaySchema>;
 export type PageHighlight = z.infer<typeof pageHighlightSchema>;
+export type PageHighlightArtItem = z.infer<typeof pageHighlightArtItemSchema>;
 export type PageTrigger = z.infer<typeof pageTriggerSchema>;
 export type AudioChannel = 'vo' | 'sfx' | 'music';
 

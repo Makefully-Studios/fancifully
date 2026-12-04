@@ -86,4 +86,23 @@ describe('pageTriggers helpers', () => {
     assert.equal(trigger.highlight.asset, 'art-page-01-highlight');
     assert.deepEqual(resolveHighlightTargets(page, trigger), ['h1']);
   });
+
+  it('accepts positioned art highlight items', () => {
+    const trigger = {
+      when: 'pageEnter' as const,
+      delayMs: 0,
+      highlight: {
+        mode: 'art' as const,
+        items: [
+          {
+            asset: 'hl-a',
+            layout: { x: '10%', y: '20%', width: '30%', height: '25%' },
+            zIndex: 3,
+          },
+        ],
+      },
+    };
+    assert.equal(trigger.highlight.items?.[0]?.asset, 'hl-a');
+    assert.equal(trigger.highlight.items?.[0]?.zIndex, 3);
+  });
 });

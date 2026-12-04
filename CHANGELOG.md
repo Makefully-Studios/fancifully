@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.10]
+
+### Added
+
+- Page-trigger art highlights support positioned layers: `layout` + `zIndex` on a single `asset`, or `items[{ asset, layout, zIndex? }]` for per-target highlight art
+
 ## [1.0.9]
 
 ### Added

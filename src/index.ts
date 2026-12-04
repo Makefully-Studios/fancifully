@@ -20,10 +20,12 @@ export {
   type ReadAloudAutoPlay,
   type PageTrigger,
   type PageHighlight,
+  type PageHighlightArtItem,
   type Cue,
   type LayoutBox,
   pageTriggerSchema,
   pageHighlightSchema,
+  pageHighlightArtItemSchema,
 } from './schema/story.js';
 export {
   triggerMatchesAutoPlay,

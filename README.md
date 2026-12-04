@@ -327,7 +327,7 @@ Pages may declare `triggers` that fire after story read-aloud or on page enter:
 | `when` | `afterReadAloud` (story VO finished / empty) or `pageEnter` |
 | `delayMs` | Pause before firing (e.g. `600` after VO, `5000` when autoplay is off) |
 | `whenAutoPlay` | Optional filter: only run when host mode is one of these (`off` / `page` / `book`) |
-| `highlight` | Attention prompt. `mode: 'rect'` (default) pulses `fc-attention` (or `className`) on `targets` (default: hotspots + areas). `mode: 'art'` shows a full-page image overlay from `asset` (falls back to rect if missing) |
+| `highlight` | Attention prompt. `mode: 'rect'` (default) pulses `fc-attention` (or `className`) on `targets` (default: hotspots + areas). `mode: 'art'` shows image overlay(s): full-bleed `asset`, or positioned `asset`+`layout`(+`zIndex`), or `items[{asset,layout,zIndex?}]` (falls back to rect if missing) |
 | `readAloud` | Optional instruction clip (separate from story text VO) |
 
 Attention clears on navigate, hotspot tap, or area complete. `voend` emits `{ phase: 'story' \| 'instruction' }`. In `book` autoplay, advance waits for instruction VO when present. Instruction VO does **not** highlight in-page story text; its closed captions prefer embedded SYLT, with optional sidecar `-ix.vtt` as fallback, gated by SpringRoll `captionsMuted`.

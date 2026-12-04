@@ -168,6 +168,21 @@ describe('parseStory', () => {
               whenAutoPlay: ['off'],
               highlight: { mode: 'rect' },
             },
+            {
+              when: 'pageEnter',
+              delayMs: 0,
+              highlight: {
+                mode: 'art',
+                items: [
+                  {
+                    id: 'toy-big',
+                    asset: 'hl-big',
+                    layout: { x: '0%', y: '0%', width: '40%', height: '30%' },
+                    zIndex: 3,
+                  },
+                ],
+              },
+            },
           ],
           blocks: [
             {
@@ -178,11 +193,15 @@ describe('parseStory', () => {
           ],
         },
       ],
+      assets: {
+        'hl-big': { type: 'image', src: 'hl-big.png' },
+      },
     });
-    assert.equal(story.pages[0].triggers?.length, 2);
+    assert.equal(story.pages[0].triggers?.length, 3);
     assert.equal(story.pages[0].triggers?.[0]?.when, 'afterReadAloud');
     assert.equal(story.pages[0].triggers?.[0]?.highlight?.className, 'fc-attention');
     assert.equal(story.pages[0].triggers?.[1]?.delayMs, 5000);
+    assert.equal(story.pages[0].triggers?.[2]?.highlight?.items?.[0]?.zIndex, 3);
   });
 
   it('accepts authorable zIndex on blocks', () => {
