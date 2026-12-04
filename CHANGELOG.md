@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.2]
+
+### Added
+
+- Page-trigger `highlight.mode: 'art'` with `highlight.asset` — full-page pulsing image overlay (`.fc-attention-art`); falls back to rect pulse when the asset is missing
+
 ## [1.0.1]
 
 ### Added

@@ -1123,7 +1123,7 @@ export class Storybook {
   }
 
   private clearAttention(): void {
-    if (this.attentionClassNames.size === 0) return;
+    this.element.querySelectorAll('.fc-attention-art').forEach((el) => el.remove());
     for (const className of this.attentionClassNames) {
       this.element.querySelectorAll(`.${CSS.escape(className)}`).forEach((el) => {
         el.classList.remove(className);
@@ -1191,10 +1191,28 @@ export class Storybook {
   }
 
   private applyAttention(page: StoryPage, trigger: PageTrigger): void {
-    const className = resolveHighlightClassName(trigger);
-    const targets = resolveHighlightTargets(page, trigger);
     const pageEl = this.spreadView.getPageElement(page.id);
     if (!pageEl) return;
+
+    const mode = trigger.highlight?.mode ?? 'rect';
+    if (mode === 'art') {
+      const assetId = trigger.highlight?.asset?.trim();
+      const img = assetId ? this.loaded.assets.images.get(assetId) : undefined;
+      if (img?.src) {
+        pageEl.querySelectorAll('.fc-attention-art').forEach((el) => el.remove());
+        const overlay = document.createElement('img');
+        overlay.className = 'fc-attention-art';
+        overlay.src = img.src;
+        overlay.alt = '';
+        overlay.draggable = false;
+        pageEl.append(overlay);
+        return;
+      }
+      // Missing art asset — fall through to rect pulse.
+    }
+
+    const className = resolveHighlightClassName(trigger);
+    const targets = resolveHighlightTargets(page, trigger);
     for (const id of targets) {
       const el = pageEl.querySelector(`[data-block-id="${id.replace(/"/g, '\\"')}"]`);
       if (!el) continue;

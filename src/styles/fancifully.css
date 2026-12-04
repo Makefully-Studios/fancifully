@@ -571,6 +571,33 @@
   }
 }
 
+/* Page-trigger attention art overlay (`highlight.mode: 'art'` + `asset`). */
+.fc-attention-art {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  object-fit: contain;
+  object-position: top center;
+  pointer-events: none;
+  user-select: none;
+  animation: fc-attention-art-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes fc-attention-art-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
 /*
  * Stock interaction effects — no host CSS required.
  * Put the base class on the image/hotspot (`className`), then add/replay the

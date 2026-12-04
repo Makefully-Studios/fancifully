@@ -71,11 +71,13 @@ export const pageHighlightSchema = z.object({
   /** Block ids to mark; default: all hotspot + area ids on the page. */
   targets: z.array(z.string()).optional(),
   /**
-   * `rect` = bordered pulse (default). `art` reserved for overlay art;
-   * runtime currently uses the same rect treatment.
+   * `rect` = bordered pulse on targets (default).
+   * `art` = full-page image overlay from `asset` (falls back to rect if missing).
    */
   mode: z.enum(['rect', 'art']).optional().default('rect'),
-  /** CSS class applied to targets (default `fc-attention`). */
+  /** Image asset id for `mode: 'art'` (typically a highlight PNG). */
+  asset: z.string().optional(),
+  /** CSS class applied to targets in `rect` mode (default `fc-attention`). */
   className: z.string().min(1).optional().default('fc-attention'),
 });
 

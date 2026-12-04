@@ -71,4 +71,19 @@ describe('pageTriggers helpers', () => {
       'my-pulse',
     );
   });
+
+  it('accepts art highlight asset on the trigger shape', () => {
+    const trigger = {
+      when: 'afterReadAloud' as const,
+      delayMs: 0,
+      highlight: {
+        mode: 'art' as const,
+        asset: 'art-page-01-highlight',
+        targets: ['h1'],
+      },
+    };
+    assert.equal(trigger.highlight.mode, 'art');
+    assert.equal(trigger.highlight.asset, 'art-page-01-highlight');
+    assert.deepEqual(resolveHighlightTargets(page, trigger), ['h1']);
+  });
 });
