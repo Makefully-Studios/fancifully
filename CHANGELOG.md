@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.12]
+
+### Fixed
+
+- `fc.drag-match` grab offset follows the visible `object-fit: contain` art (fixes wrong scale pivot when lifting shrunk zone pieces)
+
+### Changed
+
+- Page games get `onInteract`; drag-match clears attention highlights on first piece interaction
+
 ## [1.0.11]
 
 ### Fixed

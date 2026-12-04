@@ -87,6 +87,36 @@ function pointerPos(el: HTMLElement, event: PointerEvent) {
   };
 }
 
+/** Visible `object-fit: contain` content box inside a container (px). */
+function containContentRect(
+  container: DOMRectReadOnly,
+  naturalW: number,
+  naturalH: number,
+): { left: number; top: number; width: number; height: number } {
+  const nw = Math.max(1, naturalW);
+  const nh = Math.max(1, naturalH);
+  const cr = container.width / Math.max(1, container.height);
+  const ir = nw / nh;
+  if (ir > cr) {
+    const width = container.width;
+    const height = container.width / ir;
+    return {
+      left: container.left,
+      top: container.top + (container.height - height) / 2,
+      width,
+      height,
+    };
+  }
+  const height = container.height;
+  const width = container.height * ir;
+  return {
+    left: container.left + (container.width - width) / 2,
+    top: container.top,
+    width,
+    height,
+  };
+}
+
 /** Prefer over elementFromPoint — absolute drag can cover zones mid-check. */
 function dropTargetAt(
   clientX: number,
@@ -238,7 +268,7 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
 }
 
 export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
-  const { el, onComplete, signal, assets, block } = ctx;
+  const { el, onComplete, onInteract, signal, assets, block } = ctx;
   el.replaceChildren();
   el.classList.add('fc-game', 'fc-game-drag-match');
 
@@ -260,6 +290,12 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
   const placedPieces = new Set<string>();
   /** Pieces currently away from origin (dragging or placed). */
   const awayFromOrigin = new Set<string>();
+  let didInteract = false;
+  const noteInteract = () => {
+    if (didInteract) return;
+    didInteract = true;
+    onInteract?.();
+  };
 
   const board = document.createElement('div');
   board.className = 'fc-game-board';
@@ -446,12 +482,14 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       return false;
     };
 
-    /** Keep grab point under the pointer; lerp size toward the matching zone. */
+    /** Keep grab point on the visible art under the pointer; lerp size toward zone. */
     const followPointer = (clientX: number, clientY: number) => {
       const boardRect = board.getBoundingClientRect();
+      const bw = Math.max(1, boardRect.width);
+      const bh = Math.max(1, boardRect.height);
       const pos = {
-        x: ((clientX - boardRect.left) / Math.max(1, boardRect.width)) * 100,
-        y: ((clientY - boardRect.top) / Math.max(1, boardRect.height)) * 100,
+        x: ((clientX - boardRect.left) / bw) * 100,
+        y: ((clientY - boardRect.top) / bh) * 100,
       };
       const homeSize = sizePct(piece.layout);
       let w = homeSize.w;
@@ -472,27 +510,51 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
         w = homeSize.w + (zoneSize.w - homeSize.w) * t;
         h = homeSize.h + (zoneSize.h - homeSize.h) * t;
       }
+
+      // Position so the object-fit:contain art point stays under the cursor.
+      const natW = Math.max(1, img.naturalWidth || 1);
+      const natH = Math.max(1, img.naturalHeight || 1);
+      const boxWpx = (w / 100) * bw;
+      const boxHpx = (h / 100) * bh;
+      const ir = natW / natH;
+      const br = boxWpx / Math.max(1, boxHpx);
+      let contentW = w;
+      let contentH = h;
+      let padX = 0;
+      let padY = 0;
+      if (ir > br) {
+        contentW = w;
+        contentH = ((boxWpx / ir) / bh) * 100;
+        padY = (h - contentH) / 2;
+      } else {
+        contentH = h;
+        contentW = ((boxHpx * ir) / bw) * 100;
+        padX = (w - contentW) / 2;
+      }
+
       pieceEl.style.width = `${w}%`;
       pieceEl.style.height = `${h}%`;
-      pieceEl.style.left = `${pos.x - grabOX * w}%`;
-      pieceEl.style.top = `${pos.y - grabOY * h}%`;
+      pieceEl.style.left = `${pos.x - grabOX * contentW - padX}%`;
+      pieceEl.style.top = `${pos.y - grabOY * contentH - padY}%`;
     };
 
     const captureGrab = (event: PointerEvent) => {
       const pieceRect = pieceEl.getBoundingClientRect();
+      const content = containContentRect(
+        pieceRect,
+        img.naturalWidth || pieceRect.width,
+        img.naturalHeight || pieceRect.height,
+      );
       grabOX =
-        pieceRect.width > 0
-          ? (event.clientX - pieceRect.left) / pieceRect.width
-          : 0.5;
+        content.width > 0 ? (event.clientX - content.left) / content.width : 0.5;
       grabOY =
-        pieceRect.height > 0
-          ? (event.clientY - pieceRect.top) / pieceRect.height
-          : 0.5;
+        content.height > 0 ? (event.clientY - content.top) / content.height : 0.5;
       grabOX = Math.min(1, Math.max(0, grabOX));
       grabOY = Math.min(1, Math.max(0, grabOY));
     };
 
     const liftVisual = (event: PointerEvent) => {
+      noteInteract();
       placedPieces.delete(piece.id);
       pieceEl.classList.remove('is-placed');
       setOriginState(piece.id, false);
@@ -594,6 +656,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       if (event.button !== 0 && event.pointerType === 'mouse') return;
       event.preventDefault();
       event.stopPropagation();
+      noteInteract();
 
       if (phase === 'stuck') {
         if (ignoreStuckUntilUp) return;

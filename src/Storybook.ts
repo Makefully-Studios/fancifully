@@ -1451,6 +1451,7 @@ export class Storybook {
                 game: session.game,
               });
             },
+            onInteract: () => this.clearAttention(),
           });
           if (abort.signal.aborted) {
             handle?.destroy();

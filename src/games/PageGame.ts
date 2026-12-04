@@ -12,6 +12,8 @@ export type PageGameContext = {
   assets: LoadedAssets;
   /** Mark this area complete (unlocks nav when `requireComplete` is set). */
   onComplete: () => void;
+  /** First player interaction with the game (clears attention highlights). */
+  onInteract?: () => void;
   /** Aborted when the area is torn down (page leave / destroy). */
   signal: AbortSignal;
 };
