@@ -770,11 +770,15 @@
   touch-action: none;
 }
 
-.fc-game-drag-match .fc-game-piece.is-dragging {
+.fc-game-drag-match .fc-game-piece.is-dragging,
+.fc-game-drag-match .fc-game-piece.is-stuck {
   z-index: 5;
-  transform: translate(-50%, -50%);
   cursor: grabbing;
   filter: drop-shadow(0 0.35rem 0.7rem rgba(42, 36, 64, 0.28));
+}
+
+.fc-game-drag-match .fc-game-piece.is-stuck {
+  cursor: grab;
 }
 
 .fc-game-drag-match .fc-game-piece.is-placed {

@@ -329,6 +329,8 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     onComplete();
   };
 
+  const MOVE_THRESHOLD_PX = 8;
+
   for (const piece of pieces) {
     const pieceEl = document.createElement('button');
     pieceEl.type = 'button';
@@ -354,12 +356,56 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       pieceEl.append(label);
     }
 
-    let dragging = false;
-    let dragW = '';
-    let dragH = '';
+    const matchZone = zones.find((z) => z.expects === piece.match);
+    const matchZoneEl = () =>
+      zoneEls.find((z) => z.dataset.zoneId === matchZone?.id) ?? null;
+
+    /** Piece size as % of the area — origin vs matching zone. */
+    const sizePct = (layout: LayoutBox) => {
+      const rect = el.getBoundingClientRect();
+      const pct = layoutBoxToAreaPercent(layout, {
+        width: Math.max(1, rect.width),
+        height: Math.max(1, rect.height),
+      });
+      return { w: pct.width, h: pct.height };
+    };
+
+    type DragPhase = 'idle' | 'pending' | 'dragging' | 'stuck';
+    let phase: DragPhase = 'idle';
+    let activePointerId: number | null = null;
+    /** Grab point within the piece (0–1). */
+    let grabOX = 0.5;
+    let grabOY = 0.5;
+    let downClientX = 0;
+    let downClientY = 0;
+    let moved = false;
+    /** Ignore the pointerup that created click-and-stick. */
+    let ignoreStuckUntilUp = false;
+
+    const bindDocDrag = () => {
+      document.addEventListener('pointermove', onDocPointerMove, { passive: false });
+      document.addEventListener('pointerup', onDocPointerUp);
+      document.addEventListener('pointercancel', onDocPointerUp);
+    };
+
+    const bindDocStuck = () => {
+      document.addEventListener('pointermove', onDocPointerMove, { passive: false });
+      document.addEventListener('pointerdown', onDocStuckDown, true);
+    };
+
+    const clearDocListeners = () => {
+      document.removeEventListener('pointermove', onDocPointerMove);
+      document.removeEventListener('pointerup', onDocPointerUp);
+      document.removeEventListener('pointercancel', onDocPointerUp);
+      document.removeEventListener('pointerdown', onDocStuckDown, true);
+    };
 
     const home = () => {
-      pieceEl.classList.remove('is-placed', 'is-dragging');
+      clearDocListeners();
+      phase = 'idle';
+      activePointerId = null;
+      ignoreStuckUntilUp = false;
+      pieceEl.classList.remove('is-placed', 'is-dragging', 'is-stuck');
       applyLayout(pieceEl, piece.layout, el);
       if (idleUrl) img.src = idleUrl;
       board.append(pieceEl);
@@ -373,63 +419,207 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       home();
     };
 
-    const onPointerDown = (event: PointerEvent) => {
-      if (signal.aborted) return;
-      event.preventDefault();
-      event.stopPropagation();
-      dragging = true;
+    const placeInZone = (zoneEl: HTMLElement) => {
+      clearDocListeners();
+      phase = 'idle';
+      activePointerId = null;
+      ignoreStuckUntilUp = false;
+      placedPieces.add(piece.id);
+      pieceEl.classList.remove('is-dragging', 'is-stuck');
+      pieceEl.style.left = '';
+      pieceEl.style.top = '';
+      pieceEl.style.width = '';
+      pieceEl.style.height = '';
+      if (idleUrl) img.src = idleUrl;
+      zoneEl.append(pieceEl);
+      pieceEl.classList.add('is-placed');
+      setOriginState(piece.id, false);
+      checkDone();
+    };
+
+    const tryDropAt = (clientX: number, clientY: number): boolean => {
+      const zoneEl = dropTargetAt(clientX, clientY, zoneEls);
+      if (zoneEl?.dataset.expects === piece.match) {
+        placeInZone(zoneEl);
+        return true;
+      }
+      return false;
+    };
+
+    /** Keep grab point under the pointer; lerp size toward the matching zone. */
+    const followPointer = (clientX: number, clientY: number) => {
+      const boardRect = board.getBoundingClientRect();
+      const pos = {
+        x: ((clientX - boardRect.left) / Math.max(1, boardRect.width)) * 100,
+        y: ((clientY - boardRect.top) / Math.max(1, boardRect.height)) * 100,
+      };
+      const homeSize = sizePct(piece.layout);
+      let w = homeSize.w;
+      let h = homeSize.h;
+      if (matchZone) {
+        const zoneSize = sizePct(matchZone.layout);
+        const zoneEl = matchZoneEl();
+        let t = 0;
+        if (zoneEl) {
+          const zr = zoneEl.getBoundingClientRect();
+          const cx = zr.left + zr.width / 2;
+          const cy = zr.top + zr.height / 2;
+          const reach = Math.max(zr.width, zr.height, 48) * 2.5;
+          const dist = Math.hypot(clientX - cx, clientY - cy);
+          t = 1 - Math.min(1, dist / Math.max(1, reach));
+          t = t * t;
+        }
+        w = homeSize.w + (zoneSize.w - homeSize.w) * t;
+        h = homeSize.h + (zoneSize.h - homeSize.h) * t;
+      }
+      pieceEl.style.width = `${w}%`;
+      pieceEl.style.height = `${h}%`;
+      pieceEl.style.left = `${pos.x - grabOX * w}%`;
+      pieceEl.style.top = `${pos.y - grabOY * h}%`;
+    };
+
+    const captureGrab = (event: PointerEvent) => {
+      const pieceRect = pieceEl.getBoundingClientRect();
+      grabOX =
+        pieceRect.width > 0
+          ? (event.clientX - pieceRect.left) / pieceRect.width
+          : 0.5;
+      grabOY =
+        pieceRect.height > 0
+          ? (event.clientY - pieceRect.top) / pieceRect.height
+          : 0.5;
+      grabOX = Math.min(1, Math.max(0, grabOX));
+      grabOY = Math.min(1, Math.max(0, grabOY));
+    };
+
+    const liftVisual = (event: PointerEvent) => {
       placedPieces.delete(piece.id);
       pieceEl.classList.remove('is-placed');
-      pieceEl.setPointerCapture(event.pointerId);
-      pieceEl.classList.add('is-dragging');
       setOriginState(piece.id, false);
       if (heldUrl) img.src = heldUrl;
-      dragW = pieceEl.style.width;
-      dragH = pieceEl.style.height;
-      const pos = pointerPos(board, event);
-      pieceEl.style.left = `${pos.x}%`;
-      pieceEl.style.top = `${pos.y}%`;
-      pieceEl.style.width = dragW;
-      pieceEl.style.height = dragH;
+      captureGrab(event);
       board.append(pieceEl);
+      followPointer(event.clientX, event.clientY);
     };
 
-    const onPointerMove = (event: PointerEvent) => {
-      if (!dragging) return;
-      event.stopPropagation();
-      const pos = pointerPos(board, event);
-      pieceEl.style.left = `${pos.x}%`;
-      pieceEl.style.top = `${pos.y}%`;
+    const startDragging = (event: PointerEvent) => {
+      phase = 'dragging';
+      activePointerId = event.pointerId;
+      pieceEl.classList.remove('is-stuck');
+      pieceEl.classList.add('is-dragging');
+      liftVisual(event);
+      try {
+        pieceEl.setPointerCapture(event.pointerId);
+      } catch {
+        // Document listeners keep tracking if capture fails.
+      }
+      clearDocListeners();
+      bindDocDrag();
     };
 
-    const onPointerUp = (event: PointerEvent) => {
-      if (!dragging) return;
-      event.stopPropagation();
-      dragging = false;
-      const zoneEl = dropTargetAt(event.clientX, event.clientY, zoneEls);
+    const startStuck = (event: PointerEvent) => {
+      phase = 'stuck';
+      activePointerId = null;
+      ignoreStuckUntilUp = true;
       pieceEl.classList.remove('is-dragging');
+      pieceEl.classList.add('is-stuck');
+      liftVisual(event);
+      clearDocListeners();
+      bindDocStuck();
+      // Current pointerup already ran; accept the next click on a fresh task.
+      window.setTimeout(() => {
+        ignoreStuckUntilUp = false;
+      }, 0);
+    };
 
-      if (zoneEl?.dataset.expects === piece.match) {
-        placedPieces.add(piece.id);
-        pieceEl.style.left = '';
-        pieceEl.style.top = '';
-        pieceEl.style.width = '';
-        pieceEl.style.height = '';
-        if (idleUrl) img.src = idleUrl;
-        zoneEl.append(pieceEl);
-        pieceEl.classList.add('is-placed');
-        setOriginState(piece.id, false);
-        checkDone();
+    function onDocStuckDown(event: PointerEvent) {
+      if (phase !== 'stuck' || signal.aborted) return;
+      if (event.pointerType === 'mouse' && event.button !== 0) return;
+      if (ignoreStuckUntilUp) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!tryDropAt(event.clientX, event.clientY)) bounceHome();
+    }
+
+    function onDocPointerMove(event: PointerEvent) {
+      if (signal.aborted) return;
+      if (phase === 'pending') {
+        if (activePointerId != null && event.pointerId !== activePointerId) return;
+        const dx = event.clientX - downClientX;
+        const dy = event.clientY - downClientY;
+        if (Math.hypot(dx, dy) >= MOVE_THRESHOLD_PX) {
+          moved = true;
+          startDragging(event);
+        }
+        return;
+      }
+      if (phase === 'dragging') {
+        if (activePointerId != null && event.pointerId !== activePointerId) return;
+        event.preventDefault();
+        followPointer(event.clientX, event.clientY);
+        return;
+      }
+      if (phase === 'stuck') {
+        followPointer(event.clientX, event.clientY);
+      }
+    }
+
+    function onDocPointerUp(event: PointerEvent) {
+      if (signal.aborted) return;
+      if (phase === 'pending') {
+        if (activePointerId != null && event.pointerId !== activePointerId) return;
+        // Mouse click with no drag → click-and-stick.
+        if (!moved && event.pointerType === 'mouse') {
+          startStuck(event);
+          return;
+        }
+        clearDocListeners();
+        phase = 'idle';
+        activePointerId = null;
+        return;
+      }
+      if (phase === 'dragging') {
+        if (activePointerId != null && event.pointerId !== activePointerId) return;
+        try {
+          pieceEl.releasePointerCapture(event.pointerId);
+        } catch {
+          // ignore
+        }
+        if (!tryDropAt(event.clientX, event.clientY)) bounceHome();
+      }
+    }
+
+    const onPointerDown = (event: PointerEvent) => {
+      if (signal.aborted) return;
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      event.preventDefault();
+      event.stopPropagation();
+
+      if (phase === 'stuck') {
+        if (ignoreStuckUntilUp) return;
+        if (!tryDropAt(event.clientX, event.clientY)) bounceHome();
+        return;
+      }
+      if (phase !== 'idle') return;
+
+      downClientX = event.clientX;
+      downClientY = event.clientY;
+      moved = false;
+      activePointerId = event.pointerId;
+      phase = 'pending';
+
+      // Touch / pen: drag until release (document listeners survive fast moves).
+      if (event.pointerType !== 'mouse') {
+        moved = true;
+        startDragging(event);
         return;
       }
 
-      bounceHome();
+      // Mouse: drag if moved, otherwise click-and-stick on release.
+      bindDocDrag();
     };
 
     pieceEl.addEventListener('pointerdown', onPointerDown);
-    pieceEl.addEventListener('pointermove', onPointerMove);
-    pieceEl.addEventListener('pointerup', onPointerUp);
-    pieceEl.addEventListener('pointercancel', onPointerUp);
     board.append(pieceEl);
   }
 
@@ -447,7 +637,11 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       }
       if (placedPieces.has(piece.id)) continue;
       const pieceEl = pieceHome.get(piece.id);
-      if (pieceEl && !pieceEl.classList.contains('is-dragging')) {
+      if (
+        pieceEl &&
+        !pieceEl.classList.contains('is-dragging') &&
+        !pieceEl.classList.contains('is-stuck')
+      ) {
         applyLayout(pieceEl, piece.layout, el);
       }
     }

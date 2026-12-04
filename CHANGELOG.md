@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.11]
+
+### Fixed
+
+- `fc.drag-match` grab uses the pointer’s hit point (no center snap); document-level tracking keeps drags alive when the pointer leaves the piece
+- Dragging from a drop zone no longer blows up piece size; size lerps between origin and matching zone while moving
+
+### Added
+
+- Mouse click-and-stick: click a piece to pick it up, click again to drop (touch/pen still press-drag-release)
+
 ## [1.0.10]
 
 ### Added
