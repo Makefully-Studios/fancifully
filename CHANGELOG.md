@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.23]
+
+### Added
+
+- Hotspot `sequence.steps` — per-tap lists of tap actions (reveal, removeClass, `play`, etc.), taking precedence over `targets` when set
+
 ## [1.0.22]
 
 ### Added

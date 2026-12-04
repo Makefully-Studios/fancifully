@@ -176,14 +176,24 @@ const imageBlockSchema = z.object({
 
 /**
  * Per-tap advance over authored image (or other) blocks: each tap adds
- * `className` to the next `targets` id (e.g. reveal hearts one-by-one).
+ * `className` to the next `targets` id (e.g. reveal hearts one-by-one),
+ * or runs a full `steps[N]` action list when `steps` is set.
  */
-export const hotspotSequenceSchema = z.object({
-  /** Block ids in tap order. */
-  targets: z.array(z.string().min(1)).min(1),
-  /** Class added to the next target each tap (default `is-revealed`). */
-  className: z.string().min(1).optional().default('is-revealed'),
-});
+export const hotspotSequenceSchema = z
+  .object({
+    /** Block ids in tap order (simple reveal). Ignored when `steps` is set. */
+    targets: z.array(z.string().min(1)).min(1).optional(),
+    /** Class added to the next target each tap (default `is-revealed`). */
+    className: z.string().min(1).optional().default('is-revealed'),
+    /**
+     * Explicit per-tap action lists (e.g. reveal unit + swap number + play VO).
+     * When present, takes precedence over `targets`.
+     */
+    steps: z.array(z.array(tapActionSchema).min(1)).min(1).optional(),
+  })
+  .refine((value) => Boolean(value.steps?.length || value.targets?.length), {
+    message: 'hotspot sequence requires targets or steps',
+  });
 
 const hotspotBlockSchema = z.object({
   id: z.string(),

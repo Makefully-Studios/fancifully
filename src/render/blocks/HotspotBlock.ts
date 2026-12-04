@@ -14,25 +14,40 @@ export function advanceHotspotTaps(
   return { taps: nextTaps, completed, fireComplete: false };
 }
 
+type HotspotSequence = {
+  targets?: string[];
+  className?: string;
+  steps?: TapAction[][];
+};
+
 /**
- * Next sequence step (or null when exhausted). Used by hotspot taps to add a
- * class to one authored target block per tap.
+ * Next sequence step (or null when exhausted). Prefer `steps` (full action
+ * lists); otherwise add a class to one authored `targets` block per tap.
  */
 export function nextHotspotSequenceAction(
   sequenceIndex: number,
-  sequence: { targets: string[]; className?: string } | undefined,
-): { action: TapAction; nextIndex: number } | null {
-  if (!sequence?.targets?.length) return null;
+  sequence: HotspotSequence | undefined,
+): { actions: TapAction[]; nextIndex: number } | null {
+  if (!sequence) return null;
+  if (sequence.steps?.length) {
+    if (sequenceIndex < 0 || sequenceIndex >= sequence.steps.length) return null;
+    const step = sequence.steps[sequenceIndex];
+    if (!step?.length) return null;
+    return { actions: [...step], nextIndex: sequenceIndex + 1 };
+  }
+  if (!sequence.targets?.length) return null;
   if (sequenceIndex < 0 || sequenceIndex >= sequence.targets.length) return null;
   const target = sequence.targets[sequenceIndex];
   if (!target) return null;
   return {
-    action: {
-      addClass: {
-        target,
-        className: sequence.className?.trim() || 'is-revealed',
+    actions: [
+      {
+        addClass: {
+          target,
+          className: sequence.className?.trim() || 'is-revealed',
+        },
       },
-    },
+    ],
     nextIndex: sequenceIndex + 1,
   };
 }
@@ -58,7 +73,7 @@ export function renderHotspotBlock(
     const actions = [...(block.onTap ?? [])];
     const step = nextHotspotSequenceAction(sequenceIndex, block.sequence);
     if (step) {
-      actions.push(step.action);
+      actions.push(...step.actions);
       sequenceIndex = step.nextIndex;
     }
     onActions(actions);
