@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.8]
+
+### Changed
+
+- `fc.drag-match` pieces/zones render art only (no default dashed boxes, fills, or labels)
+
 ## [1.0.7]
 
 ### Changed
