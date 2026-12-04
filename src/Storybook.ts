@@ -11,8 +11,16 @@ import {
 } from './games/PageGame.js';
 import { bindSwipe } from './interaction/Pointer.js';
 import { isBookPackageFile, isFanciFile } from './load/fanciFile.js';
-import { loadStory, revokeLoadedStory, type LoadedAssets, type LoadedStory } from './load/loadStory.js';
+import { isFanciZip } from './load/loadFanci.js';
+import {
+  loadStory,
+  loadStoryFromEntries,
+  revokeLoadedStory,
+  type LoadedAssets,
+  type LoadedStory,
+} from './load/loadStory.js';
 import type { StorySource } from './load/packageTypes.js';
+import type { ZipEntries } from './load/zipArchive.js';
 import type { LayoutMode } from './nav/layoutMode.js';
 import { Pager, type PagerEvents } from './nav/Pager.js';
 import { packEpub } from './pack/packEpub.js';
@@ -672,6 +680,39 @@ export class Storybook {
       throw new Error(`Expected a .fanci or .epub file, got ${file.name}`);
     }
     await this.replaceStory(file, file.name);
+  }
+
+  /**
+   * Open an already-unpacked `.fanci` package (path → bytes).
+   * Used for folder drops so hosts skip zip↔unzip.
+   */
+  async openFanciEntries(
+    entries: ZipEntries | Record<string, Uint8Array>,
+    name?: string,
+  ): Promise<void> {
+    const map: ZipEntries =
+      entries instanceof Map ? entries : new Map(Object.entries(entries));
+    if (!isFanciZip(map)) {
+      throw new Error('Invalid .fanci package: missing story.json');
+    }
+    this.readAloudPhase = 'idle';
+    this.clearPageTriggers();
+    this.readAloud.stop();
+    const previous = this.loaded;
+    const loaded = await loadStoryFromEntries(map, { name });
+    revokeLoadedStory(previous);
+
+    this.loaded = loaded;
+    this.extraFiles = {};
+    this.defaultFontFamily = null;
+
+    this.spreadView.setLoaded(loaded.story, loaded.assets);
+    this.pager.replaceStory(loaded.story, loaded.story.pages[0]?.id ?? null);
+    this.applyCueHighlightColor();
+    this.layoutStage();
+    await this.syncPageGames();
+    this.syncChromeNavState();
+    this.emit('ready', { story: loaded.story });
   }
 
   /** Replace a page in-place and remount the current spread. */

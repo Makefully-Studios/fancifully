@@ -18,6 +18,7 @@ import {
   fetchAsArrayBuffer,
   isZipBytes,
   unpackZip,
+  type ZipEntries,
 } from './zipArchive.js';
 
 export type LoadedAudioMeta = {
@@ -160,26 +161,13 @@ async function loadFromBytes(
     report({ stage: 'unpack', progress: 0.2, detail: 'unzip' });
     const entries = unpackZip(bytes);
     report({ stage: 'unpack', progress: 0.35, detail: `${entries.size} entries` });
-
-    if (ext === '.epub' || isEpubZip(entries)) {
-      report({ stage: 'parse', progress: 0.4, detail: 'epub' });
-      const { story, blobUrls } = loadEpubFromZip(entries);
-      await loadFonts(story, baseUrl ?? '');
-      const assets = await preloadAssets(story, baseUrl ?? '', report, 0.5, 1);
-      report({ stage: 'complete', progress: 1 });
-      return { story, baseUrl: baseUrl ?? '', assets, blobUrls, kind: 'epub' };
-    }
-    if (ext === FANCI_EXTENSION || isFanciZip(entries)) {
-      report({ stage: 'parse', progress: 0.4, detail: 'fanci' });
-      const { story, blobUrls } = loadFanciFromZip(entries);
-      await loadFonts(story, baseUrl ?? '');
-      const assets = await preloadAssets(story, baseUrl ?? '', report, 0.5, 1);
-      report({ stage: 'complete', progress: 1 });
-      return { story, baseUrl: baseUrl ?? '', assets, blobUrls, kind: 'fanci' };
-    }
-    throw new Error(
-      'ZIP archive is neither a .fanci package (story.json) nor an EPUB (META-INF/container.xml)',
-    );
+    return loadFromZipEntries(entries, {
+      name,
+      baseUrl,
+      preferEpub: ext === '.epub',
+      preferFanci: ext === FANCI_EXTENSION,
+      report,
+    });
   }
 
   report({ stage: 'parse', progress: 0.25, detail: 'json bytes' });
@@ -189,6 +177,59 @@ async function loadFromBytes(
   const assets = await preloadAssets(story, resolvedBase, report, 0.35, 1);
   report({ stage: 'complete', progress: 1 });
   return { story, baseUrl: resolvedBase, assets, blobUrls: [], kind: 'json' };
+}
+
+/**
+ * Load a package from already-unpacked zip paths (e.g. a dropped folder).
+ * Avoids zip↔unzip when the host already has path → bytes.
+ */
+export async function loadStoryFromEntries(
+  entries: ZipEntries | Record<string, Uint8Array>,
+  options: LoadStoryOptions = {},
+): Promise<LoadedStory> {
+  const map: ZipEntries =
+    entries instanceof Map ? entries : new Map(Object.entries(entries));
+  const report = options.onProgress ?? (() => undefined);
+  report({ stage: 'unpack', progress: 0.35, detail: `${map.size} entries` });
+  return loadFromZipEntries(map, {
+    name: options.name,
+    baseUrl: options.baseUrl,
+    preferFanci: true,
+    report,
+  });
+}
+
+async function loadFromZipEntries(
+  entries: ZipEntries,
+  opts: {
+    name?: string;
+    baseUrl?: string;
+    preferEpub?: boolean;
+    preferFanci?: boolean;
+    report: ProgressFn;
+  },
+): Promise<LoadedStory> {
+  const { baseUrl, preferEpub, preferFanci, report } = opts;
+  // Same precedence as extension-based open: EPUB markers win, then fanci.
+  if (preferEpub || isEpubZip(entries)) {
+    report({ stage: 'parse', progress: 0.4, detail: 'epub' });
+    const { story, blobUrls } = loadEpubFromZip(entries);
+    await loadFonts(story, baseUrl ?? '');
+    const assets = await preloadAssets(story, baseUrl ?? '', report, 0.5, 1);
+    report({ stage: 'complete', progress: 1 });
+    return { story, baseUrl: baseUrl ?? '', assets, blobUrls, kind: 'epub' };
+  }
+  if (preferFanci || isFanciZip(entries)) {
+    report({ stage: 'parse', progress: 0.4, detail: 'fanci' });
+    const { story, blobUrls } = loadFanciFromZip(entries);
+    await loadFonts(story, baseUrl ?? '');
+    const assets = await preloadAssets(story, baseUrl ?? '', report, 0.5, 1);
+    report({ stage: 'complete', progress: 1 });
+    return { story, baseUrl: baseUrl ?? '', assets, blobUrls, kind: 'fanci' };
+  }
+  throw new Error(
+    'ZIP archive is neither a .fanci package (story.json) nor an EPUB (META-INF/container.xml)',
+  );
 }
 
 function isStoryObject(source: unknown): source is Story {

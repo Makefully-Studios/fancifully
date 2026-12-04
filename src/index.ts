@@ -112,6 +112,7 @@ import { registerBuiltInPageGames as _registerBuiltIns } from './games/builtins.
 _registerBuiltIns();
 export {
   loadStory,
+  loadStoryFromEntries,
   revokeLoadedStory,
   FANCI_EXTENSION,
   type LoadedStory,
@@ -119,6 +120,7 @@ export {
   type LoadedAudioMeta,
   type LoadStoryOptions,
 } from './load/loadStory.js';
+export type { ZipEntries } from './load/zipArchive.js';
 export {
   readAudioTags,
   getTimedCueTracks,
