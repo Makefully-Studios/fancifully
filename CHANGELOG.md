@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.9]
+
+### Added
+
+- `fc.drag-match` piece `origin: { layout, homeAsset, awayAsset }` — companion art that swaps when the piece leaves or returns to its origin (e.g. arm hold/release)
+
 ## [1.0.8]
 
 ### Changed

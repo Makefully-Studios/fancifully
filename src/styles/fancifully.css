@@ -695,7 +695,8 @@
 }
 
 .fc-game-drag-match .fc-game-zone,
-.fc-game-drag-match .fc-game-piece {
+.fc-game-drag-match .fc-game-piece,
+.fc-game-drag-match .fc-game-origin {
   position: absolute;
   box-sizing: border-box;
   margin: 0;
@@ -704,6 +705,20 @@
   border: none;
   border-radius: 0;
   background: transparent;
+}
+
+.fc-game-drag-match .fc-game-origin {
+  z-index: 0;
+  pointer-events: none;
+}
+
+.fc-game-drag-match .fc-game-origin > img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
 }
 
 .fc-game-drag-match .fc-game-zone {
@@ -742,6 +757,7 @@
 }
 
 .fc-game-drag-match .fc-game-piece {
+  z-index: 1;
   cursor: grab;
   touch-action: none;
 }

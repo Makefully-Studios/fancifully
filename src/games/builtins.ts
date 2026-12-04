@@ -4,7 +4,12 @@ import { registerPageGame } from './PageGame.js';
 
 export { COUNT_UNITS_GAME_ID, DRAG_MATCH_GAME_ID };
 export type { CountUnitsParams } from './countUnits.js';
-export type { DragMatchParams, DragMatchPiece, DragMatchZone } from './dragMatch.js';
+export type {
+  DragMatchParams,
+  DragMatchPiece,
+  DragMatchZone,
+  DragMatchOriginState,
+} from './dragMatch.js';
 export {
   defaultPieceLayout,
   defaultZoneLayout,

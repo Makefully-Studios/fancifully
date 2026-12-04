@@ -110,6 +110,7 @@ export {
   type DragMatchParams,
   type DragMatchPiece,
   type DragMatchZone,
+  type DragMatchOriginState,
   type CountUnitsParams,
 } from './games/builtins.js';
 import { registerBuiltInPageGames as _registerBuiltIns } from './games/builtins.js';

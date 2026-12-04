@@ -4,6 +4,17 @@ import type { PageGameContext, PageGameHandle } from './PageGame.js';
 
 export const DRAG_MATCH_GAME_ID = 'fc.drag-match';
 
+/**
+ * Companion art tied to a piece's origin slot (e.g. a holding arm).
+ * `homeAsset` shows while the piece rests at origin; `awayAsset` while it is
+ * dragging or placed in a zone.
+ */
+export type DragMatchOriginState = {
+  layout: LayoutBox;
+  homeAsset: string;
+  awayAsset: string;
+};
+
 export type DragMatchPiece = {
   id: string;
   asset: string;
@@ -18,6 +29,8 @@ export type DragMatchPiece = {
   heldAsset?: string;
   /** Idle art; falls back to `asset`. */
   idleAsset?: string;
+  /** Optional origin companion that swaps home/away with piece occupancy. */
+  origin?: DragMatchOriginState;
 };
 
 export type DragMatchZone = {
@@ -115,6 +128,15 @@ function parseLayoutBox(raw: unknown): LayoutBox | undefined {
   };
 }
 
+function parseOrigin(raw: unknown): DragMatchOriginState | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const layout = parseLayoutBox(o.layout);
+  if (!layout) return undefined;
+  if (typeof o.homeAsset !== 'string' || typeof o.awayAsset !== 'string') return undefined;
+  return { layout, homeAsset: o.homeAsset, awayAsset: o.awayAsset };
+}
+
 /** Resolve a layout box into CSS % of the area (matches page block % authoring). */
 export function layoutBoxToAreaPercent(
   layout: LayoutBox,
@@ -182,6 +204,7 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
       layout: parseLayoutBox(p.layout),
       heldAsset: typeof p.heldAsset === 'string' ? p.heldAsset : undefined,
       idleAsset: typeof p.idleAsset === 'string' ? p.idleAsset : undefined,
+      origin: parseOrigin(p.origin),
     });
   }
 
@@ -235,12 +258,28 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
 
   const { pieces, zones } = params;
   const placedPieces = new Set<string>();
+  /** Pieces currently away from origin (dragging or placed). */
+  const awayFromOrigin = new Set<string>();
 
   const board = document.createElement('div');
   board.className = 'fc-game-board';
 
   const zoneEls: HTMLElement[] = [];
   const pieceHome = new Map<string, HTMLElement>();
+  const originEls = new Map<
+    string,
+    { el: HTMLElement; img: HTMLImageElement; homeUrl: string | null; awayUrl: string | null }
+  >();
+
+  const setOriginState = (pieceId: string, atHome: boolean) => {
+    const origin = originEls.get(pieceId);
+    if (!origin) return;
+    const url = atHome ? origin.homeUrl : origin.awayUrl;
+    if (url) origin.img.src = url;
+    origin.el.dataset.originState = atHome ? 'home' : 'away';
+    if (atHome) awayFromOrigin.delete(pieceId);
+    else awayFromOrigin.add(pieceId);
+  };
 
   for (const zone of zones) {
     const zoneEl = document.createElement('div');
@@ -264,6 +303,25 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     }
     board.append(zoneEl);
     zoneEls.push(zoneEl);
+  }
+
+  // Origin companions sit under pieces (appended before piece buttons).
+  for (const piece of pieces) {
+    if (!piece.origin) continue;
+    const originEl = document.createElement('div');
+    originEl.className = 'fc-game-origin';
+    originEl.dataset.pieceId = piece.id;
+    originEl.dataset.originState = 'home';
+    applyLayout(originEl, piece.origin.layout, el);
+    const homeUrl = assetUrl(assets, piece.origin.homeAsset);
+    const awayUrl = assetUrl(assets, piece.origin.awayAsset);
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    if (homeUrl) img.src = homeUrl;
+    originEl.append(img);
+    board.append(originEl);
+    originEls.set(piece.id, { el: originEl, img, homeUrl, awayUrl });
   }
 
   const checkDone = () => {
@@ -305,6 +363,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       applyLayout(pieceEl, piece.layout, el);
       if (idleUrl) img.src = idleUrl;
       board.append(pieceEl);
+      setOriginState(piece.id, true);
     };
 
     const bounceHome = () => {
@@ -323,6 +382,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       pieceEl.classList.remove('is-placed');
       pieceEl.setPointerCapture(event.pointerId);
       pieceEl.classList.add('is-dragging');
+      setOriginState(piece.id, false);
       if (heldUrl) img.src = heldUrl;
       dragW = pieceEl.style.width;
       dragH = pieceEl.style.height;
@@ -358,6 +418,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
         if (idleUrl) img.src = idleUrl;
         zoneEl.append(pieceEl);
         pieceEl.classList.add('is-placed');
+        setOriginState(piece.id, false);
         checkDone();
         return;
       }
@@ -377,13 +438,13 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
   const syncLayouts = () => {
     for (const zone of zones) {
       const zoneEl = zoneEls.find((z) => z.dataset.zoneId === zone.id);
-      if (zoneEl && !zoneEl.querySelector('.fc-game-piece.is-placed')) {
-        applyLayout(zoneEl, zone.layout, el);
-      } else if (zoneEl) {
-        applyLayout(zoneEl, zone.layout, el);
-      }
+      if (zoneEl) applyLayout(zoneEl, zone.layout, el);
     }
     for (const piece of pieces) {
+      if (piece.origin) {
+        const origin = originEls.get(piece.id);
+        if (origin) applyLayout(origin.el, piece.origin.layout, el);
+      }
       if (placedPieces.has(piece.id)) continue;
       const pieceEl = pieceHome.get(piece.id);
       if (pieceEl && !pieceEl.classList.contains('is-dragging')) {
