@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.22]
+
+### Added
+
+- `fc.drag-match` zone `wrongDrop` / `correctDrop` effects (`setLayerAsset`, `hideLayers`, `showLayers`, `hidePiece`) and layer `hidden`
+- Drag-match completion only requires pieces that a zone `expects` (extra decoy pieces may bounce with wrong-drop feedback)
+
+### Changed
+
+- Drag-match no longer scales pieces *up* toward a larger drop zone while dragging (shrink-into-slot still works)
+
 ## [1.0.21]
 
 ### Added

@@ -37,6 +37,21 @@ export type DragMatchPiece = {
   origin?: DragMatchOriginState;
 };
 
+/**
+ * Side effects after a drop on a zone (wrong feedback or correct place).
+ * Layer ids refer to `params.layers`.
+ */
+export type DragMatchDropEffect = {
+  /** Swap scenery layer image sources. */
+  setLayerAsset?: Array<{ layerId: string; asset: string }>;
+  /** Hide scenery layers (`hidden`). */
+  hideLayers?: string[];
+  /** Show scenery layers (clear `hidden`). */
+  showLayers?: string[];
+  /** Hide the dropped piece after a correct place (e.g. absorbed into dog art). */
+  hidePiece?: boolean;
+};
+
 export type DragMatchZone = {
   id: string;
   asset?: string;
@@ -46,6 +61,13 @@ export type DragMatchZone = {
   layout: LayoutBox;
   /** Stack order within the area. */
   zIndex?: number;
+  /**
+   * When a piece hits this zone but `match !== expects`, apply then bounce home
+   * (e.g. wrong toy → displeased face).
+   */
+  wrongDrop?: DragMatchDropEffect;
+  /** After the expected piece is placed successfully. */
+  correctDrop?: DragMatchDropEffect;
 };
 
 /** Non-interactive scenery inside the area (bowl plates, arms, etc.). */
@@ -55,6 +77,8 @@ export type DragMatchLayer = {
   layout: LayoutBox;
   /** Stack order within the area. */
   zIndex?: number;
+  /** Start hidden (e.g. alternate dog pose revealed on correct drop). */
+  hidden?: boolean;
 };
 
 export type DragMatchParams = {
@@ -287,6 +311,8 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
       group: typeof z.group === 'string' ? z.group : undefined,
       layout: parseLayoutBox(z.layout),
       zIndex: parseZIndex(z.zIndex),
+      wrongDrop: parseDropEffect(z.wrongDrop),
+      correctDrop: parseDropEffect(z.correctDrop),
     });
   }
 
@@ -314,10 +340,37 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
       asset: layer.asset,
       layout,
       zIndex: parseZIndex(layer.zIndex),
+      hidden: layer.hidden === true,
     });
   }
 
   return { pieces, zones, layers: layers.length ? layers : undefined };
+}
+
+function parseDropEffect(raw: unknown): DragMatchDropEffect | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const effect: DragMatchDropEffect = {};
+  if (Array.isArray(o.setLayerAsset)) {
+    const swaps: Array<{ layerId: string; asset: string }> = [];
+    for (const item of o.setLayerAsset) {
+      if (!item || typeof item !== 'object') continue;
+      const s = item as Record<string, unknown>;
+      if (typeof s.layerId !== 'string' || typeof s.asset !== 'string') continue;
+      swaps.push({ layerId: s.layerId, asset: s.asset });
+    }
+    if (swaps.length) effect.setLayerAsset = swaps;
+  }
+  if (Array.isArray(o.hideLayers)) {
+    const ids = o.hideLayers.filter((x): x is string => typeof x === 'string');
+    if (ids.length) effect.hideLayers = ids;
+  }
+  if (Array.isArray(o.showLayers)) {
+    const ids = o.showLayers.filter((x): x is string => typeof x === 'string');
+    if (ids.length) effect.showLayers = ids;
+  }
+  if (o.hidePiece === true) effect.hidePiece = true;
+  return Object.keys(effect).length ? effect : undefined;
 }
 
 export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
@@ -344,6 +397,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
   /** Pieces currently away from origin (dragging or placed). */
   const awayFromOrigin = new Set<string>();
   let didInteract = false;
+  let completed = false;
   const noteInteract = () => {
     if (didInteract) return;
     didInteract = true;
@@ -355,6 +409,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
 
   const zoneEls: HTMLElement[] = [];
   const pieceHome = new Map<string, HTMLElement>();
+  const layerEls = new Map<string, { el: HTMLElement; img: HTMLImageElement | null }>();
   const originEls = new Map<
     string,
     { el: HTMLElement; img: HTMLImageElement; homeUrl: string | null; awayUrl: string | null }
@@ -370,22 +425,49 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     else awayFromOrigin.add(pieceId);
   };
 
+  const applyDropEffect = (
+    effect: DragMatchDropEffect | undefined,
+    pieceEl?: HTMLElement,
+  ) => {
+    if (!effect) return;
+    for (const swap of effect.setLayerAsset ?? []) {
+      const layer = layerEls.get(swap.layerId);
+      const url = assetUrl(assets, swap.asset);
+      if (layer?.img && url) layer.img.src = url;
+    }
+    for (const id of effect.hideLayers ?? []) {
+      const layer = layerEls.get(id);
+      if (layer) layer.el.hidden = true;
+    }
+    for (const id of effect.showLayers ?? []) {
+      const layer = layerEls.get(id);
+      if (layer) layer.el.hidden = false;
+    }
+    if (effect.hidePiece && pieceEl) {
+      pieceEl.hidden = true;
+      pieceEl.style.pointerEvents = 'none';
+    }
+  };
+
   for (const layer of layers) {
     const layerEl = document.createElement('div');
     layerEl.className = 'fc-game-layer';
     layerEl.dataset.layerId = layer.id;
     layerEl.setAttribute('aria-hidden', 'true');
+    if (layer.hidden) layerEl.hidden = true;
     applyLayout(layerEl, layer.layout, el);
     applyItemZIndex(layerEl, layer.zIndex);
+    let img: HTMLImageElement | null = null;
     const url = assetUrl(assets, layer.asset);
     if (url) {
-      const img = document.createElement('img');
+      img = document.createElement('img');
       img.src = url;
       img.alt = '';
       img.draggable = false;
       layerEl.append(img);
     }
     board.append(layerEl);
+    layerEls.set(layer.id, { el: layerEl, img });
   }
 
   for (const zone of zones) {
@@ -433,8 +515,22 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     originEls.set(piece.id, { el: originEl, img, homeUrl, awayUrl });
   }
 
+  const requiredPieces = pieces.filter((p) =>
+    zones.some((z) => z.expects === p.match),
+  );
+
+  const lockBoard = () => {
+    completed = true;
+    board.classList.add('is-complete');
+    for (const pieceEl of pieceHome.values()) {
+      pieceEl.style.pointerEvents = 'none';
+    }
+  };
+
   const checkDone = () => {
-    if (placedPieces.size < pieces.length || signal.aborted) return;
+    if (signal.aborted || completed) return;
+    if (!requiredPieces.every((p) => placedPieces.has(p.id))) return;
+    lockBoard();
     onComplete();
   };
 
@@ -543,21 +639,36 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       // zone's stacking context cannot hide the piece; raise above the zone.
       const zoneZ = zone?.zIndex ?? 0;
       const placedZ = Math.max(zoneZ + 1, piece.zIndex ?? 0);
-      applyLayout(pieceEl, zoneLayout, el);
+      // If the piece will be hidden into destination art, keep its authored size
+      // (don't inflate to a larger zone like the dog).
+      const placeLayout =
+        zone?.correctDrop?.hidePiece
+          ? {
+              ...piece.layout,
+              x: zoneLayout.x,
+              y: zoneLayout.y,
+            }
+          : zoneLayout;
+      applyLayout(pieceEl, placeLayout, el);
       applyItemZIndex(pieceEl, placedZ);
       if (idleUrl) img.src = idleUrl;
       board.append(pieceEl);
       pieceEl.classList.add('is-placed');
       setOriginState(piece.id, false);
+      applyDropEffect(zone?.correctDrop, pieceEl);
       checkDone();
     };
 
     const tryDropAt = (clientX: number, clientY: number): boolean => {
       const zoneEl = dropTargetAt(clientX, clientY, zoneEls);
-      if (zoneEl?.dataset.expects === piece.match) {
+      if (!zoneEl) return false;
+      const zone = zones.find((z) => z.id === zoneEl.dataset.zoneId);
+      if (zoneEl.dataset.expects === piece.match) {
         placeInZone(zoneEl);
         return true;
       }
+      // Wrong piece on this zone — optional feedback, then bounce.
+      applyDropEffect(zone?.wrongDrop);
       return false;
     };
 
@@ -575,9 +686,13 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       let h = homeSize.h;
       if (matchZone) {
         const zoneSize = sizePct(matchZone.layout);
+        // Only ease toward a *smaller* zone (slots). Never scale art up toward a
+        // larger drop target (e.g. toys onto a dog).
+        const targetW = Math.min(homeSize.w, zoneSize.w);
+        const targetH = Math.min(homeSize.h, zoneSize.h);
         const zoneEl = matchZoneEl();
         let t = 0;
-        if (zoneEl) {
+        if (zoneEl && (targetW < homeSize.w || targetH < homeSize.h)) {
           const zr = zoneEl.getBoundingClientRect();
           const cx = zr.left + zr.width / 2;
           const cy = zr.top + zr.height / 2;
@@ -586,8 +701,8 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
           t = 1 - Math.min(1, dist / Math.max(1, reach));
           t = t * t;
         }
-        w = homeSize.w + (zoneSize.w - homeSize.w) * t;
-        h = homeSize.h + (zoneSize.h - homeSize.h) * t;
+        w = homeSize.w + (targetW - homeSize.w) * t;
+        h = homeSize.h + (targetH - homeSize.h) * t;
       }
 
       // Position so the object-fit:contain art point stays under the cursor.
@@ -735,7 +850,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     }
 
     const onPointerDown = (event: PointerEvent) => {
-      if (signal.aborted) return;
+      if (signal.aborted || completed || pieceEl.hidden) return;
       if (event.button !== 0 && event.pointerType === 'mouse') return;
       event.preventDefault();
       event.stopPropagation();

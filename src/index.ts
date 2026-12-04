@@ -115,6 +115,8 @@ export {
   type DragMatchParams,
   type DragMatchPiece,
   type DragMatchZone,
+  type DragMatchLayer,
+  type DragMatchDropEffect,
   type DragMatchOriginState,
   type CountUnitsParams,
 } from './games/builtins.js';

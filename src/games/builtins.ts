@@ -8,6 +8,8 @@ export type {
   DragMatchParams,
   DragMatchPiece,
   DragMatchZone,
+  DragMatchLayer,
+  DragMatchDropEffect,
   DragMatchOriginState,
 } from './dragMatch.js';
 export {
