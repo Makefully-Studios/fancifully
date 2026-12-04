@@ -288,10 +288,6 @@
   outline: none;
 }
 
-.fc-block-hotspot:hover {
-  background: rgba(196, 92, 38, 0.08);
-}
-
 .fc-block-area {
   z-index: 4;
   overflow: hidden;
