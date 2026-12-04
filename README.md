@@ -265,7 +265,7 @@ You can also `addClass` / `replayClass` `fc-effect-correct` or `fc-effect-wrong`
 
 | `game` id | Params | Behavior |
 |-----------|--------|----------|
-| `fc.drag-match` | `pieces[{id,asset,match,layout,label?,group?,heldAsset?,idleAsset?,origin?}]`, `zones[{id,expects,layout,asset?,label?,group?}]` | Drag pieces onto zones where `match === expects`. Each piece/zone uses a page-style `LayoutBox` relative to the area. Optional `origin: {layout,homeAsset,awayAsset}` swaps companion art when the piece leaves/returns to its origin. |
+| `fc.drag-match` | `pieces[{id,asset,match,layout,zIndex?,label?,group?,heldAsset?,idleAsset?,origin?}]`, `zones[{id,expects,layout,zIndex?,asset?,label?,group?}]` | Drag pieces onto zones where `match === expects`. Each piece/zone uses a page-style `LayoutBox` relative to the area. Optional `origin: {layout,homeAsset,awayAsset,zIndex?}` swaps companion art when the piece leaves/returns to its origin. Authorable `zIndex` (editor: Fabric back→front stack) sets idle stack order within the area; dragging still lifts above. |
 | `fc.count-units` | `targetCount`, `unitAsset`, `trackAsset?`, `label?` | Tap to place N unit sprites; then complete |
 
 Hosts can still register custom games for heavier experiences:

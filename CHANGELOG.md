@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.15]
+
+### Added
+
+- `fc.drag-match` authorable `zIndex` on pieces, zones, and `origin` (applied as inline stack order within the area; editor writes these from Fabric placement)
+
+### Changed
+
+- Removed book-global CSS z-index for idle pieces/origins; dragging still uses a high interaction z-index
+
 ## [1.0.14]
 
 ### Changed

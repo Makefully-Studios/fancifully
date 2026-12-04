@@ -13,6 +13,8 @@ export type DragMatchOriginState = {
   layout: LayoutBox;
   homeAsset: string;
   awayAsset: string;
+  /** Stack order within the area (e.g. above pieces so arms overlap toys). */
+  zIndex?: number;
 };
 
 export type DragMatchPiece = {
@@ -25,6 +27,8 @@ export type DragMatchPiece = {
   group?: string;
   /** Box relative to the area — same `LayoutBox` units as page blocks (`%` / px). */
   layout: LayoutBox;
+  /** Stack order within the area. */
+  zIndex?: number;
   /** Shown while dragging; falls back to `asset`. */
   heldAsset?: string;
   /** Idle art; falls back to `asset`. */
@@ -40,6 +44,8 @@ export type DragMatchZone = {
   label?: string;
   group?: string;
   layout: LayoutBox;
+  /** Stack order within the area. */
+  zIndex?: number;
 };
 
 export type DragMatchParams = {
@@ -158,13 +164,31 @@ function parseLayoutBox(raw: unknown): LayoutBox | undefined {
   };
 }
 
+function parseZIndex(raw: unknown): number | undefined {
+  if (typeof raw !== 'number' || !Number.isFinite(raw)) return undefined;
+  return Math.trunc(raw);
+}
+
+function applyItemZIndex(el: HTMLElement, zIndex: number | undefined): void {
+  if (zIndex == null) {
+    el.style.zIndex = '';
+    return;
+  }
+  el.style.zIndex = String(zIndex);
+}
+
 function parseOrigin(raw: unknown): DragMatchOriginState | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const o = raw as Record<string, unknown>;
   const layout = parseLayoutBox(o.layout);
   if (!layout) return undefined;
   if (typeof o.homeAsset !== 'string' || typeof o.awayAsset !== 'string') return undefined;
-  return { layout, homeAsset: o.homeAsset, awayAsset: o.awayAsset };
+  return {
+    layout,
+    homeAsset: o.homeAsset,
+    awayAsset: o.awayAsset,
+    zIndex: parseZIndex(o.zIndex),
+  };
 }
 
 /** Resolve a layout box into CSS % of the area (matches page block % authoring). */
@@ -232,6 +256,7 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
       label: typeof p.label === 'string' ? p.label : undefined,
       group: typeof p.group === 'string' ? p.group : undefined,
       layout: parseLayoutBox(p.layout),
+      zIndex: parseZIndex(p.zIndex),
       heldAsset: typeof p.heldAsset === 'string' ? p.heldAsset : undefined,
       idleAsset: typeof p.idleAsset === 'string' ? p.idleAsset : undefined,
       origin: parseOrigin(p.origin),
@@ -250,6 +275,7 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
       label: typeof z.label === 'string' ? z.label : undefined,
       group: typeof z.group === 'string' ? z.group : undefined,
       layout: parseLayoutBox(z.layout),
+      zIndex: parseZIndex(z.zIndex),
     });
   }
 
@@ -323,6 +349,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     zoneEl.dataset.zoneId = zone.id;
     zoneEl.dataset.expects = zone.expects;
     applyLayout(zoneEl, zone.layout, el);
+    applyItemZIndex(zoneEl, zone.zIndex);
     const url = assetUrl(assets, zone.asset);
     if (url) {
       const img = document.createElement('img');
@@ -341,7 +368,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     zoneEls.push(zoneEl);
   }
 
-  // Origin companions sit under pieces (appended before piece buttons).
+  // Origin companions (stack via authorable zIndex; often above idle pieces).
   for (const piece of pieces) {
     if (!piece.origin) continue;
     const originEl = document.createElement('div');
@@ -349,6 +376,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     originEl.dataset.pieceId = piece.id;
     originEl.dataset.originState = 'home';
     applyLayout(originEl, piece.origin.layout, el);
+    applyItemZIndex(originEl, piece.origin.zIndex);
     const homeUrl = assetUrl(assets, piece.origin.homeAsset);
     const awayUrl = assetUrl(assets, piece.origin.awayAsset);
     const img = document.createElement('img');
@@ -375,6 +403,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
     pieceEl.dataset.match = piece.match;
     if (piece.label) pieceEl.setAttribute('aria-label', piece.label);
     applyLayout(pieceEl, piece.layout, el);
+    applyItemZIndex(pieceEl, piece.zIndex);
     pieceHome.set(piece.id, pieceEl);
 
     const idleUrl = assetUrl(assets, piece.idleAsset ?? piece.asset);

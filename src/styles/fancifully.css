@@ -716,7 +716,7 @@
 }
 
 .fc-game-drag-match .fc-game-origin {
-  z-index: 2;
+  /* Stack via authorable `origin.zIndex` (inline); no book-global default. */
   pointer-events: none;
 }
 
@@ -765,15 +765,15 @@
 }
 
 .fc-game-drag-match .fc-game-piece {
-  z-index: 1;
+  /* Idle stack via authorable `piece.zIndex` (inline). */
   cursor: grab;
   touch-action: none;
 }
 
 .fc-game-drag-match .fc-game-piece.is-dragging,
 .fc-game-drag-match .fc-game-piece.is-stuck {
-  /* Above origin arms while moving; arms sit over idle pieces. */
-  z-index: 5;
+  /* Interaction chrome: always above authored idle layers while moving. */
+  z-index: 100 !important;
   cursor: grabbing;
   filter: drop-shadow(0 0.35rem 0.7rem rgba(42, 36, 64, 0.28));
 }
