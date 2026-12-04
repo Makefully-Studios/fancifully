@@ -221,7 +221,7 @@ Stories are JSON packages (not a single HTML document). Text may embed HTML; ima
 | `fonts` | Font faces: embedded `src`, optional remote `stylesheet` / `webSrc`, and `prefer: 'web' \| 'embed'` (webfont preferred with offline fall back to `src`) |
 | `assets` | Map of image / audio / vtt / html |
 | `pages[].title` | Optional TOC / EPUB nav label |
-| `pages[].blocks` | `text`, `image`, `hotspot`, `area` with `layout` boxes |
+| `pages[].blocks` | `text`, `image`, `hotspot`, `area` with `layout` boxes; optional `zIndex` overrides stock stacking (image 1 / hotspot 3 / area 4 / text 7) |
 | `pages[].blocks[]` (text) `readAloud` / `voOrder` | Preferred per-textbox VO; clips play in `voOrder` then block order |
 | `pages[].readAloud` | Legacy page VO `{ audio, cues }` when no text block has `readAloud` |
 

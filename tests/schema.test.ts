@@ -185,6 +185,33 @@ describe('parseStory', () => {
     assert.equal(story.pages[0].triggers?.[1]?.delayMs, 5000);
   });
 
+  it('accepts authorable zIndex on blocks', () => {
+    const story = parseStory({
+      id: 't',
+      pageSize: { width: 100, height: 100 },
+      pages: [
+        {
+          id: 'p1',
+          blocks: [
+            { id: 'img', type: 'image', asset: 'a', zIndex: 2 },
+            { id: 't1', type: 'text', html: '<p>Hi</p>', zIndex: 8 },
+            { id: 'h1', type: 'hotspot', zIndex: 5, onTap: [] },
+            {
+              id: 'a1',
+              type: 'area',
+              game: 'fc.drag-match',
+              zIndex: 4,
+            },
+          ],
+        },
+      ],
+    });
+    assert.equal(story.pages[0].blocks[0]?.zIndex, 2);
+    assert.equal(story.pages[0].blocks[1]?.zIndex, 8);
+    assert.equal(story.pages[0].blocks[2]?.zIndex, 5);
+    assert.equal(story.pages[0].blocks[3]?.zIndex, 4);
+  });
+
   it('accepts webfont stylesheet fonts and requires a source', () => {
     const story = parseStory({
       id: 't',

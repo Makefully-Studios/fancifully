@@ -1,5 +1,5 @@
 import type { StoryBlock } from '../../schema/story.js';
-import { applyLayout } from '../layout.js';
+import { applyLayout, applyZIndex } from '../layout.js';
 
 export function renderImageBlock(
   block: Extract<StoryBlock, { type: 'image' }>,
@@ -10,6 +10,7 @@ export function renderImageBlock(
   el.dataset.blockId = block.id;
   el.dataset.asset = block.asset;
   applyLayout(el, block.layout);
+  applyZIndex(el, block.zIndex);
 
   const img = document.createElement('img');
   img.alt = '';

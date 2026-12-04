@@ -1,5 +1,5 @@
 import type { StoryBlock } from '../../schema/story.js';
-import { applyLayout } from '../layout.js';
+import { applyLayout, applyZIndex } from '../layout.js';
 
 export function renderAreaBlock(
   block: Extract<StoryBlock, { type: 'area' }>,
@@ -12,5 +12,6 @@ export function renderAreaBlock(
   el.setAttribute('role', 'group');
   el.setAttribute('aria-label', block.ariaLabel ?? block.game);
   applyLayout(el, block.layout);
+  applyZIndex(el, block.zIndex);
   return el;
 }

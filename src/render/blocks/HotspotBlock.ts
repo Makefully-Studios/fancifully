@@ -1,5 +1,5 @@
 import type { StoryBlock, TapAction } from '../../schema/story.js';
-import { applyLayout } from '../layout.js';
+import { applyLayout, applyZIndex } from '../layout.js';
 
 /** Advance tap count; `fireComplete` is true only on the first crossing of `required`. */
 export function advanceHotspotTaps(
@@ -24,6 +24,7 @@ export function renderHotspotBlock(
   el.dataset.blockId = block.id;
   el.setAttribute('aria-label', block.ariaLabel ?? block.id);
   applyLayout(el, block.layout);
+  applyZIndex(el, block.zIndex);
 
   let taps = 0;
   let completed = false;

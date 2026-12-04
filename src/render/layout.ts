@@ -42,6 +42,12 @@ export function applyLayout(el: HTMLElement, box: LayoutBox | undefined): void {
   }
 }
 
+/** Apply authorable `zIndex` over stock CSS defaults when set. */
+export function applyZIndex(el: HTMLElement, zIndex: number | undefined): void {
+  if (zIndex == null || !Number.isFinite(zIndex)) return;
+  el.style.zIndex = String(Math.trunc(zIndex));
+}
+
 function toCssLength(value: number | string): string {
   if (typeof value === 'number') {
     return `${value}px`;

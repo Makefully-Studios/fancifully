@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.6]
+
+### Added
+
+- Optional block `zIndex` on text / image / hotspot / area — applied as inline CSS over stock stacking defaults
+
 ## [1.0.5]
 
 ### Fixed

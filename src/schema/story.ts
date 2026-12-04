@@ -128,7 +128,15 @@ const textBlockSchema = z.object({
   readAloud: readAloudSpecSchema.optional(),
   /** Play order among VO textboxes on the page (ascending). Default: blocks array order. */
   voOrder: z.number().optional(),
+  /**
+   * Optional paint order (CSS `z-index`). Stock default for text is 7
+   * (above attention-art).
+   */
+  zIndex: z.number().int().optional(),
 });
+
+/** Optional paint order override (CSS `z-index`). Stock defaults: image 1, text 7, hotspot 3, area 4. */
+const zIndexSchema = z.number().int().optional();
 
 const imageBlockSchema = z.object({
   id: z.string(),
@@ -142,6 +150,7 @@ const imageBlockSchema = z.object({
   states: z.record(z.string().min(1)).optional(),
   layout: layoutBoxSchema.optional().default({}),
   className: z.string().optional(),
+  zIndex: zIndexSchema,
 });
 
 const hotspotBlockSchema = z.object({
@@ -149,6 +158,7 @@ const hotspotBlockSchema = z.object({
   type: z.literal('hotspot'),
   layout: layoutBoxSchema.optional().default({}),
   className: z.string().optional(),
+  zIndex: zIndexSchema,
   onTap: z.array(tapActionSchema).optional().default([]),
   /**
    * When set, each tap still runs `onTap`. After this many taps, `onComplete`
@@ -170,6 +180,7 @@ const areaBlockSchema = z.object({
   ariaLabel: z.string().optional(),
   /** When true, reader nav stays locked until the game calls `onComplete`. */
   requireComplete: z.boolean().optional().default(false),
+  zIndex: zIndexSchema,
 });
 
 export const blockSchema = z.discriminatedUnion('type', [

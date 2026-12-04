@@ -1,5 +1,5 @@
 import type { StoryBlock } from '../../schema/story.js';
-import { applyLayout } from '../layout.js';
+import { applyLayout, applyZIndex } from '../layout.js';
 
 export type TextBlockTapHandler = (blockId: string) => void;
 
@@ -12,6 +12,7 @@ export function renderTextBlock(
   el.className = 'fc-block fc-block-text';
   el.dataset.blockId = block.id;
   applyLayout(el, block.layout);
+  applyZIndex(el, block.zIndex);
   el.innerHTML = htmlContent;
 
   // Mark author-supplied cue spans (id and/or data-cue-id).

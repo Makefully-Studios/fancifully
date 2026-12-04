@@ -44,6 +44,8 @@ export type FabricLikeObject = {
   className?: string;
   /** Named alternate image assets (`states` on image blocks). */
   states?: Record<string, string>;
+  /** Authorable CSS z-index override. */
+  zIndex?: number;
 };
 
 export type FabricLikePage = {
@@ -65,6 +67,7 @@ export type FabricLikeTextDescriptor = {
   lineHeight: number;
   fontWeight?: string;
   fontStyle?: string;
+  zIndex?: number;
 };
 
 export type FabricLikeImageDescriptor = {
@@ -80,6 +83,7 @@ export type FabricLikeImageDescriptor = {
   fit?: 'contain' | 'cover' | 'fill' | 'none';
   className?: string;
   states?: Record<string, string>;
+  zIndex?: number;
 };
 
 export type FabricLikeHotspotDescriptor = {
@@ -94,6 +98,7 @@ export type FabricLikeHotspotDescriptor = {
   onComplete?: TapAction[];
   requiredTaps?: number;
   className?: string;
+  zIndex?: number;
 };
 
 export type FabricLikeAreaDescriptor = {
@@ -107,6 +112,7 @@ export type FabricLikeAreaDescriptor = {
   ariaLabel?: string;
   requireComplete?: boolean;
   params?: Record<string, unknown>;
+  zIndex?: number;
 };
 
 export type FabricLikeContentDescriptor =
@@ -200,6 +206,7 @@ export function fabricLikeToPage(
         htmlSrc: prevText?.htmlSrc,
         ...(prevText?.readAloud ? { readAloud: prevText.readAloud } : {}),
         ...(prevText?.voOrder != null ? { voOrder: prevText.voOrder } : {}),
+        ...zIndexField(obj.zIndex ?? prevText?.zIndex),
       });
     } else if (blockType === 'image') {
       const width = Math.round((obj.width ?? 0) * (obj.scaleX ?? 1));
@@ -220,6 +227,7 @@ export function fabricLikeToPage(
         layout,
         ...(className ? { className } : {}),
         ...(states && Object.keys(states).length > 0 ? { states } : {}),
+        ...zIndexField(obj.zIndex ?? prevImage?.zIndex),
       });
     } else if (blockType === 'hotspot') {
       const width = Math.round((obj.width ?? 0) * (obj.scaleX ?? 1));
@@ -235,6 +243,7 @@ export function fabricLikeToPage(
         requiredTaps: obj.requiredTaps ?? prevHotspot?.requiredTaps,
         ariaLabel: obj.ariaLabel ?? prevHotspot?.ariaLabel,
         ...(className ? { className } : {}),
+        ...zIndexField(obj.zIndex ?? prevHotspot?.zIndex),
       });
     } else if (blockType === 'area') {
       const width = Math.round((obj.width ?? 0) * (obj.scaleX ?? 1));
@@ -250,6 +259,7 @@ export function fabricLikeToPage(
         params: obj.params ?? prevArea?.params,
         ariaLabel: obj.ariaLabel ?? prevArea?.ariaLabel,
         requireComplete: obj.requireComplete ?? prevArea?.requireComplete ?? false,
+        ...zIndexField(obj.zIndex ?? prevArea?.zIndex),
       });
     }
   }
@@ -321,6 +331,7 @@ export function pageToFabricLike(
         lineHeight: resolveCssLineHeight(block.style?.lineHeight, fontSize, 1.35),
         fontWeight: block.style?.fontWeight,
         fontStyle: block.style?.fontStyle,
+        ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'image') {
       const imgEl = assets.images.get(block.asset);
@@ -340,6 +351,7 @@ export function pageToFabricLike(
         ...(block.states && Object.keys(block.states).length > 0
           ? { states: block.states }
           : {}),
+        ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'hotspot') {
       const box = boxToPixels(block.layout, pageSize);
@@ -355,6 +367,7 @@ export function pageToFabricLike(
         onComplete: block.onComplete,
         requiredTaps: block.requiredTaps,
         className: block.className,
+        ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'area') {
       const box = boxToPixels(block.layout, pageSize);
@@ -369,6 +382,7 @@ export function pageToFabricLike(
         ariaLabel: block.ariaLabel,
         requireComplete: block.requireComplete,
         params: block.params,
+        ...zIndexField(block.zIndex),
       });
     }
   }
@@ -519,4 +533,8 @@ export function spreadFabricLikeToPages(
       : null;
 
   return { left, right };
+}
+
+function zIndexField(zIndex: number | undefined): { zIndex?: number } {
+  return zIndex != null && Number.isFinite(zIndex) ? { zIndex: Math.trunc(zIndex) } : {};
 }
