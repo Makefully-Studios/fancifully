@@ -555,11 +555,14 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
 
     const liftVisual = (event: PointerEvent) => {
       noteInteract();
+      // Capture grab while still at the on-screen size (e.g. shrunk in a zone).
+      // Removing `is-placed` first lets the piece snap to intrinsic size and
+      // makes the hit point look like the art's top edge.
+      captureGrab(event);
       placedPieces.delete(piece.id);
       pieceEl.classList.remove('is-placed');
       setOriginState(piece.id, false);
       if (heldUrl) img.src = heldUrl;
-      captureGrab(event);
       board.append(pieceEl);
       followPointer(event.clientX, event.clientY);
     };

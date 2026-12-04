@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.0.13]
+
+### Fixed
+
+- `fc.drag-match` records the grab point before clearing `is-placed`, so lifting a shrunk zone piece no longer pins the art’s top edge to the pointer
+
 ## [1.0.12]
 
 ### Fixed
