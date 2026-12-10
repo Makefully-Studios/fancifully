@@ -153,6 +153,7 @@ export {
 export type { StorySource, PackageKind } from './load/packageTypes.js';
 export { loadFanciFromBytes, loadFanciFromZip, findStoryJsonPath } from './load/loadFanci.js';
 export { loadEpubFromBytes, loadEpubFromZip } from './load/loadEpub.js';
+export { FANCI_EPUB_SIDECAR, isFancifullyEpubZip } from './load/hybridEpub.js';
 export { parseVtt } from './sync/parseVtt.js';
 export { CueTimeline } from './sync/CueTimeline.js';
 export { applyCueSpans } from './sync/applyCueSpans.js';

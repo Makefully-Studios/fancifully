@@ -4,6 +4,17 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.0]
+
+### Added
+
+- Hybrid EPUB export: `OEBPS/fancifully/story.json` sidecar (full fidelity) sharing `OEBPS/Images` / `OEBPS/Fonts` with the FXL spine; audio/VTT under `OEBPS/fancifully/`
+- Open path prefers the Fancifully sidecar when present (`isFancifullyEpubZip` / `FANCI_EPUB_SIDECAR`); plain EPUBs still use the lossy bridge
+
+### Changed
+
+- `packEpub` defaults to `includeFancifully: true` (pass `false` for spine-only packages)
+
 ## [1.0.23]
 
 ### Added

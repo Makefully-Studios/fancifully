@@ -1,4 +1,5 @@
 import { parseStory, type Story } from '../schema/story.js';
+import { FANCI_EPUB_SIDECAR } from './hybridEpub.js';
 import {
   createBlobUrl,
   findZipEntry,
@@ -19,6 +20,13 @@ export type FanciPackage = {
 
 /** Locate story.json in a .fanci zip (root preferred, else first match). */
 export function findStoryJsonPath(entries: ZipEntries): string {
+  // Hybrid EPUB: prefer the OEBPS sidecar over any other nested story.json.
+  if (
+    findZipEntry(entries, 'META-INF/container.xml') &&
+    findZipEntry(entries, FANCI_EPUB_SIDECAR)
+  ) {
+    return normalizeZipPath(FANCI_EPUB_SIDECAR);
+  }
   const paths = listZipPaths(entries);
   const exact = paths.find((p) => p === 'story.json' || p.toLowerCase() === 'story.json');
   if (exact) return exact;

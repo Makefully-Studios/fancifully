@@ -189,7 +189,7 @@ await Storybook.create(el, {
 |-------|-----------|--------|
 | Fancifully JSON | `.json` | Full fidelity; `baseUrl` resolves relative assets |
 | Fancifully package | **`.fanci`** | ZIP of `story.json` + images/audio/vtt/fonts (relative paths). (`.fan` is already used by other software.) |
-| EPUB | `.epub` | Bridge format (not a second runtime). Import: reflowable → paginated styled text blocks; FXL → viewport + positioned boxes; `dc:title` / `creator` / `language`, fonts, cover meta/guide. Export via `packEpub` as pre-paginated FXL (text/images/fonts + metadata/TOC labels; hotspots, games, VO still dropped). |
+| EPUB | `.epub` | Dual-use bridge. Other readers see pre-paginated FXL (text/images/fonts + metadata/TOC; hotspots/games dropped from the spine). Fancifully export also writes `OEBPS/fancifully/story.json` sharing `Images`/`Fonts` so reopen is full native fidelity; audio/VTT live under that sidecar. Plain EPUBs (no sidecar) still import via the lossy bridge (reflowable → paginated text; FXL → viewport + boxes; optional Media Overlay → cues). `.fanci` remains the primary authoring package. |
 
 ```ts
 // Packaged book

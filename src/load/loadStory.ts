@@ -3,6 +3,7 @@ import type { LoadProgress } from '../springroll/loading.js';
 import { parseStory, type Cue, type Story, type StoryAsset } from '../schema/story.js';
 import { parseVtt } from '../sync/parseVtt.js';
 import { loadFonts } from './loadFonts.js';
+import { isFancifullyEpubZip } from './hybridEpub.js';
 import { isEpubZip, loadEpubFromZip } from './loadEpub.js';
 import { isFanciZip, loadFanciFromZip } from './loadFanci.js';
 import {
@@ -210,7 +211,15 @@ async function loadFromZipEntries(
   },
 ): Promise<LoadedStory> {
   const { baseUrl, preferEpub, preferFanci, report } = opts;
-  // Same precedence as extension-based open: EPUB markers win, then fanci.
+  // Hybrid EPUB (sidecar) → full fanci load. Plain EPUB → lossy bridge. Else .fanci.
+  if (isFancifullyEpubZip(entries)) {
+    report({ stage: 'parse', progress: 0.4, detail: 'fanci-epub' });
+    const { story, blobUrls } = loadFanciFromZip(entries);
+    await loadFonts(story, baseUrl ?? '');
+    const assets = await preloadAssets(story, baseUrl ?? '', report, 0.5, 1);
+    report({ stage: 'complete', progress: 1 });
+    return { story, baseUrl: baseUrl ?? '', assets, blobUrls, kind: 'fanci' };
+  }
   if (preferEpub || isEpubZip(entries)) {
     report({ stage: 'parse', progress: 0.4, detail: 'epub' });
     const { story, blobUrls } = loadEpubFromZip(entries);

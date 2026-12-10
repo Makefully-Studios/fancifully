@@ -823,11 +823,15 @@ export class Storybook {
     });
   }
 
-  /** Fixed-layout EPUB (text/image only; interactivity dropped). */
+  /**
+   * Fixed-layout EPUB for other readers, plus `OEBPS/fancifully/` sidecar
+   * (full story; shared Images/Fonts) so Fancifully can reopen natively.
+   */
   async packEpubToBlob(): Promise<Blob> {
     return packEpub(this.loaded.story, {
       baseUrl: this.loaded.baseUrl,
       files: { ...this.extraFiles },
+      includeFancifully: true,
     });
   }
 

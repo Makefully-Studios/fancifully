@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { boxToPixels } from '../layout/layoutUnits.js';
+import { FANCI_EPUB_SIDECAR } from '../load/hybridEpub.js';
 import { resolveUrl } from '../load/resolveUrl.js';
 import type { Story, StoryBlock, StoryPage } from '../schema/story.js';
 
@@ -14,6 +15,12 @@ export type PackEpubOptions = {
   creator?: string;
   /** Override package identifier (`dc:identifier`). */
   identifier?: string;
+  /**
+   * Embed `OEBPS/fancifully/story.json` (+ non-image assets) for full-fidelity
+   * reopen in Fancifully. Images/fonts stay shared under OEBPS/Images|Fonts.
+   * Default true.
+   */
+  includeFancifully?: boolean;
 };
 
 function normalizeZipPath(path: string): string {
@@ -81,11 +88,13 @@ export function epubNavLabel(story: Story, page: StoryPage, index: number): stri
 
 /**
  * Pack a Fanci story as a fixed-layout (pre-paginated) EPUB.
- * Exports text and image blocks only — hotspots, areas/games, VO, cues, and
- * page triggers are dropped.
+ * XHTML spine exports text and images only (hotspots/games dropped for other readers).
+ * By default also writes `OEBPS/fancifully/story.json` so Fancifully can reopen full fidelity,
+ * sharing Images/Fonts without duplicating those bytes.
  */
 export async function packEpub(story: Story, options: PackEpubOptions = {}): Promise<Blob> {
   const baseUrl = options.baseUrl ?? '';
+  const includeFancifully = options.includeFancifully !== false;
   const pageW = story.pageSize.width;
   const pageH = story.pageSize.height;
   const title = story.title || story.id || 'Fancifully Story';
@@ -95,40 +104,37 @@ export async function packEpub(story: Story, options: PackEpubOptions = {}): Pro
     (options.identifier || '').trim() ||
     (story.id.startsWith('urn:') ? story.id : `urn:uuid:fanci-${slugify(story.id || 'story')}`);
 
+  const provided = options.files ?? {};
   const files: Record<string, Uint8Array | [Uint8Array, { level: number }]> = {
-    ...(options.files
-      ? Object.fromEntries(Object.entries(options.files).map(([k, v]) => [k, v]))
-      : {}),
+    ...Object.fromEntries(Object.entries(provided).map(([k, v]) => [normalizeZipPath(k), v])),
   };
 
   const assetHref = new Map<string, string>();
+  const imageExtById = new Map<string, string>();
+  const fontRelByFamily = new Map<string, string>();
 
   for (const [id, asset] of Object.entries(story.assets)) {
     if (asset.type !== 'image') continue;
     const src = asset.src;
-    const isRemote =
-      /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
     const ext = extensionFromUrl(src, 'png');
     const zipPath = normalizeZipPath(`OEBPS/Images/${id}.${ext}`);
     if (!files[zipPath]) {
-      const bytes = isRemote ? await fetchBytes(src) : await fetchBytes(resolveUrl(baseUrl, src));
-      files[zipPath] = bytes;
+      files[zipPath] = await readAssetBytes(src, baseUrl, provided);
     }
     assetHref.set(id, `Images/${id}.${ext}`);
+    imageExtById.set(id, ext);
   }
 
   for (const font of story.fonts) {
     const src = font.src;
     if (!src) continue;
-    const isRemote =
-      /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
     const ext = extensionFromUrl(src, 'woff2');
     const safe = font.family.replace(/\s+/g, '-');
     const zipPath = normalizeZipPath(`OEBPS/Fonts/${safe}.${ext}`);
     if (!files[zipPath]) {
-      const bytes = isRemote ? await fetchBytes(src) : await fetchBytes(resolveUrl(baseUrl, src));
-      files[zipPath] = bytes;
+      files[zipPath] = await readAssetBytes(src, baseUrl, provided);
     }
+    fontRelByFamily.set(font.family, `../Fonts/${safe}.${ext}`);
   }
 
   const pageItems: Array<{ id: string; href: string; label: string }> = [];
@@ -233,6 +239,16 @@ ${pageItems.map((p) => `<li><a href="${p.href}">${escapeXml(p.label)}</a></li>`)
   </rootfiles>
 </container>`);
 
+  if (includeFancifully) {
+    await writeFancifullySidecar(story, {
+      files,
+      provided,
+      baseUrl,
+      imageExtById,
+      fontRelByFamily,
+    });
+  }
+
   // EPUB requires uncompressed mimetype as first entry when possible.
   const zipped = zipSync(
     {
@@ -242,6 +258,71 @@ ${pageItems.map((p) => `<li><a href="${p.href}">${escapeXml(p.label)}</a></li>`)
     { level: 6 },
   );
   return new Blob([zipped], { type: 'application/epub+zip' });
+}
+
+function fileBytes(
+  value: Uint8Array | [Uint8Array, { level: number }],
+): Uint8Array {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+async function readAssetBytes(
+  src: string,
+  baseUrl: string,
+  provided: Record<string, Uint8Array>,
+): Promise<Uint8Array> {
+  const key = normalizeZipPath(src);
+  if (provided[key]) return provided[key]!;
+  // Hosts sometimes key extraFiles without normalize
+  for (const [path, bytes] of Object.entries(provided)) {
+    if (normalizeZipPath(path) === key) return bytes;
+  }
+  const isRemote =
+    /^(?:[a-z]+:)?\/\//i.test(src) || src.startsWith('blob:') || src.startsWith('data:');
+  return isRemote ? fetchBytes(src) : fetchBytes(resolveUrl(baseUrl, src));
+}
+
+async function writeFancifullySidecar(
+  story: Story,
+  opts: {
+    files: Record<string, Uint8Array | [Uint8Array, { level: number }]>;
+    provided: Record<string, Uint8Array>;
+    baseUrl: string;
+    imageExtById: Map<string, string>;
+    fontRelByFamily: Map<string, string>;
+  },
+): Promise<void> {
+  const { files, provided, baseUrl, imageExtById, fontRelByFamily } = opts;
+  const sidecar = structuredClone(story) as Story;
+
+  for (const [id, asset] of Object.entries(sidecar.assets)) {
+    if (asset.type === 'image') {
+      const ext = imageExtById.get(id) ?? extensionFromUrl(asset.src, 'png');
+      asset.src = `../Images/${id}.${ext}`;
+      continue;
+    }
+    const folder = asset.type === 'vtt' ? 'cues' : asset.type === 'audio' ? 'audio' : 'media';
+    const ext =
+      asset.type === 'vtt'
+        ? 'vtt'
+        : asset.type === 'audio'
+          ? extensionFromUrl(asset.src, 'mp3')
+          : extensionFromUrl(asset.src, 'bin');
+    const rel = `${folder}/${id}.${ext}`;
+    const zipPath = normalizeZipPath(`OEBPS/fancifully/${rel}`);
+    if (!files[zipPath]) {
+      files[zipPath] = await readAssetBytes(asset.src, baseUrl, provided);
+    }
+    asset.src = rel;
+  }
+
+  for (const font of sidecar.fonts) {
+    if (!font.src) continue;
+    const rel = fontRelByFamily.get(font.family);
+    if (rel) font.src = rel;
+  }
+
+  files[normalizeZipPath(FANCI_EPUB_SIDECAR)] = strToU8(`${JSON.stringify(sidecar, null, 2)}\n`);
 }
 
 function mimeFromHref(href: string): string {
