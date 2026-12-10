@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.1]
+
+### Changed
+
+- `Storybook.packEpubToBlob` / `downloadEpub` accept optional `PackEpubOptions` (`includeFancifully` still defaults to true)
+
 ## [1.1.0]
 
 ### Added

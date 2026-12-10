@@ -23,7 +23,7 @@ import type { StorySource } from './load/packageTypes.js';
 import type { ZipEntries } from './load/zipArchive.js';
 import type { LayoutMode } from './nav/layoutMode.js';
 import { Pager, type PagerEvents } from './nav/Pager.js';
-import { packEpub } from './pack/packEpub.js';
+import { packEpub, type PackEpubOptions } from './pack/packEpub.js';
 import { downloadBlob, packFanci } from './pack/packFanci.js';
 import { applyLayout, applyZIndex } from './render/layout.js';
 import { SpreadView, type StageZoom } from './render/SpreadView.js';
@@ -824,14 +824,16 @@ export class Storybook {
   }
 
   /**
-   * Fixed-layout EPUB for other readers, plus `OEBPS/fancifully/` sidecar
-   * (full story; shared Images/Fonts) so Fancifully can reopen natively.
+   * Fixed-layout EPUB for other readers. By default also embeds
+   * `OEBPS/fancifully/` (full story; shared Images/Fonts). Pass
+   * `{ includeFancifully: false }` for a spine-only package.
    */
-  async packEpubToBlob(): Promise<Blob> {
+  async packEpubToBlob(options?: PackEpubOptions): Promise<Blob> {
     return packEpub(this.loaded.story, {
       baseUrl: this.loaded.baseUrl,
       files: { ...this.extraFiles },
       includeFancifully: true,
+      ...options,
     });
   }
 
@@ -841,9 +843,9 @@ export class Storybook {
     downloadBlob(blob, name.endsWith('.fanci') ? name : `${name}.fanci`);
   }
 
-  async downloadEpub(filename?: string): Promise<void> {
+  async downloadEpub(filename?: string, options?: PackEpubOptions): Promise<void> {
     const name = filename ?? `${this.loaded.story.id || 'story'}.epub`;
-    const blob = await this.packEpubToBlob();
+    const blob = await this.packEpubToBlob(options);
     downloadBlob(blob, name.endsWith('.epub') ? name : `${name}.epub`);
   }
 
