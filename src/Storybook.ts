@@ -47,8 +47,10 @@ import {
   reportSpringrollProgress,
   type LoadProgress,
 } from './springroll/loading.js';
+import type { HotspotTapMeta } from './render/blocks/HotspotBlock.js';
 import {
   filterTriggersForUnmetInteraction,
+  pageRequiresAction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
@@ -190,6 +192,10 @@ export class Storybook {
   private attentionClassNames = new Set<string>();
   /** Pages where the reader already used the hotspot/area (skip ix prompt). */
   private interactedPageIds = new Set<string>();
+  /** Pages whose authored interaction goal finished (hotspot goal / area complete). */
+  private actionCompletePageIds = new Set<string>();
+  /** Story (+ instruction) VO cycle finished for the current spread; used with page-turn pulse. */
+  private pageTurnVoReady = false;
   private btnPrev: HTMLButtonElement;
   private btnRead: HTMLButtonElement;
   private btnNext: HTMLButtonElement;
@@ -303,7 +309,8 @@ export class Storybook {
       loaded.story,
       loaded.assets,
       {
-        onTapActions: (actions, pageEl) => this.handleTapActions(actions, pageEl),
+        onTapActions: (actions, pageEl, meta) =>
+          this.handleTapActions(actions, pageEl, meta),
         textTapReadAloud: this.textTapReadAloud,
         onTextTapReadAloud: (blockId) => this.handleTextTapReadAloud(blockId),
       },
@@ -658,18 +665,21 @@ export class Storybook {
   setReadAloudAutoPlay(mode: ReadAloudAutoPlay): void {
     this.readAloudAutoPlay = mode;
     this.syncAutoplayToggleClasses();
+    this.syncPageTurnPulse();
   }
 
   setTextTapReadAloud(enabled: boolean): void {
     this.textTapReadAloud = enabled;
     this.spreadView.setPageHandlers({
-      onTapActions: (actions, pageEl) => this.handleTapActions(actions, pageEl),
+        onTapActions: (actions, pageEl, meta) =>
+          this.handleTapActions(actions, pageEl, meta),
       textTapReadAloud: this.textTapReadAloud,
       onTextTapReadAloud: (blockId) => this.handleTextTapReadAloud(blockId),
     });
     this.spreadView.remountCurrent();
     this.layoutStage();
     this.syncAutoplayToggleClasses();
+    this.syncPageTurnPulse();
   }
 
   /** Open a `.fanci` File (validates extension/MIME). */
@@ -908,6 +918,40 @@ export class Storybook {
     this.btnNext.classList.toggle('is-disabled', !canNext);
     this.btnPrev.setAttribute('aria-disabled', String(!canPrev));
     this.btnNext.setAttribute('aria-disabled', String(!canNext));
+    this.syncPageTurnPulse();
+  }
+
+  /**
+   * Pulse the next control when autoplay is on, VO for the page is done, and
+   * any authored action is finished (or the page has no action).
+   */
+  private syncPageTurnPulse(): void {
+    const autoplayOn =
+      this.readAloudAutoPlay === 'page' || this.readAloudAutoPlay === 'book';
+    const canNext =
+      this.pager.canNext && !this.hasIncompleteAreaGate() && !this.navLocked;
+    const actionReady = this.visibleStoryPages().every(
+      (page) =>
+        !pageRequiresAction(page) || this.actionCompletePageIds.has(page.id),
+    );
+    const show =
+      autoplayOn &&
+      canNext &&
+      this.pageTurnVoReady &&
+      actionReady &&
+      !this.readAloud.isPlaying();
+    this.btnNext.classList.toggle('fc-page-turn-pulse', show);
+  }
+
+  private markPageActionComplete(pageId: string): void {
+    if (!pageId) return;
+    this.actionCompletePageIds.add(pageId);
+    this.syncPageTurnPulse();
+  }
+
+  private markPageTurnVoReady(): void {
+    this.pageTurnVoReady = true;
+    this.syncPageTurnPulse();
   }
 
   private wirePager(): void {
@@ -1099,6 +1143,7 @@ export class Storybook {
     if (this.readAloudPhase === 'instruction') {
       this.readAloudPhase = 'idle';
       this.emit('voend', { phase: 'instruction' });
+      this.markPageTurnVoReady();
       this.tryBookAdvance();
       return;
     }
@@ -1132,7 +1177,10 @@ export class Storybook {
     for (const timer of this.triggerTimers) clearTimeout(timer);
     this.triggerTimers = [];
     this.interactedPageIds.clear();
+    this.actionCompletePageIds.clear();
+    this.pageTurnVoReady = false;
     this.clearAttention();
+    this.btnNext.classList.remove('fc-page-turn-pulse');
   }
 
   private markPageInteracted(pageId: string): void {
@@ -1181,6 +1229,7 @@ export class Storybook {
     );
 
     if (pending.length === 0) {
+      this.markPageTurnVoReady();
       this.tryBookAdvance();
       return;
     }
@@ -1199,7 +1248,10 @@ export class Storybook {
     }
 
     if (!hasInstruction) {
-      const timer = setTimeout(() => this.tryBookAdvance(), maxDelay);
+      const timer = setTimeout(() => {
+        this.markPageTurnVoReady();
+        this.tryBookAdvance();
+      }, maxDelay);
       this.triggerTimers.push(timer);
     }
   }
@@ -1207,7 +1259,10 @@ export class Storybook {
   private fireTrigger(page: StoryPage, trigger: PageTrigger): void {
     // Race: interaction during delay after story VO (or before pageEnter hint).
     if (this.interactedPageIds.has(page.id)) {
-      if (trigger.readAloud) this.tryBookAdvance();
+      if (trigger.readAloud) {
+        this.markPageTurnVoReady();
+        this.tryBookAdvance();
+      }
       return;
     }
     if (trigger.highlight) {
@@ -1272,10 +1327,13 @@ export class Storybook {
     if (!spec) return;
     const audioMeta = this.loaded.assets.audioUrls.get(spec.audio);
     if (!audioMeta) {
+      this.markPageTurnVoReady();
       this.tryBookAdvance();
       return;
     }
     this.readAloudPhase = 'instruction';
+    this.pageTurnVoReady = false;
+    this.syncPageTurnPulse();
     // Captions-only: no `root`, so word cues never drive in-book `.fc-cue`.
     // Prefer embedded SYLT line CC; sidecar `-ix.vtt` remains a soft fallback.
     const cues = this.resolveCues(spec.cues);
@@ -1331,10 +1389,15 @@ export class Storybook {
     });
   }
 
-  private handleTapActions(actions: TapAction[], pageEl: HTMLElement): void {
+  private handleTapActions(
+    actions: TapAction[],
+    pageEl: HTMLElement,
+    meta?: HotspotTapMeta,
+  ): void {
     if (this.navLocked) return;
     const pageId = pageEl.getAttribute('data-page-id');
     if (pageId) this.markPageInteracted(pageId);
+    if (pageId && meta?.goalComplete) this.markPageActionComplete(pageId);
     this.clearAttention();
     for (const action of actions) {
       if ('play' in action) {
@@ -1474,6 +1537,7 @@ export class Storybook {
               if (session.complete) return;
               session.complete = true;
               this.markPageInteracted(session.pageId);
+              this.markPageActionComplete(session.pageId);
               this.clearAttention();
               this.syncChromeNavState();
               this.emit('areacomplete', {

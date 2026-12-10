@@ -35,7 +35,13 @@ export {
   resolveHighlightTargets,
   resolveHighlightClassName,
   filterTriggersForUnmetInteraction,
+  pageRequiresAction,
 } from './sync/pageTriggers.js';
+export {
+  isAutoplayOnlyHotspot,
+  hotspotGoalCompleteAfterTap,
+  type HotspotTapMeta,
+} from './render/blocks/HotspotBlock.js';
 export { packFanci, downloadBlob, type PackFanciOptions } from './pack/packFanci.js';
 export { packEpub, epubNavLabel, type PackEpubOptions } from './pack/packEpub.js';
 export {

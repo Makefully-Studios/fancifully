@@ -424,6 +424,23 @@
   background-image: var(--fc-btn-next-image);
 }
 
+/* Autoplay page-turn hint — host may restyle; goldipup chrome pulses the arrow glyph. */
+.fc-btn-next.fc-page-turn-pulse:not(:disabled):not(.is-disabled) {
+  animation: fc-page-turn-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes fc-page-turn-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    filter: none;
+  }
+  50% {
+    transform: scale(1.08);
+    filter: brightness(1.15);
+  }
+}
+
 .fc-btn-read {
   background-color: var(--fc-btn-read-bg);
   background-image: var(--fc-btn-read-image);

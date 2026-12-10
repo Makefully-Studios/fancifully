@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.2]
+
+### Added
+
+- Page-turn pulse on `.fc-btn-next.fc-page-turn-pulse` when autoplay is `page`/`book`, page VO (story + instruction) has finished, and any authored page action is complete (or the page has no action)
+
 ## [1.1.1]
 
 ### Changed

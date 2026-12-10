@@ -52,9 +52,56 @@ export function nextHotspotSequenceAction(
   };
 }
 
+export type HotspotTapMeta = {
+  /** True when this tap finishes the hotspot's authored goal (not a wrong choice / mid-sequence). */
+  goalComplete: boolean;
+};
+
+function actionsIncludeClass(actions: TapAction[], className: string): boolean {
+  const re = new RegExp(`(?:^|\\s)${className}(?:\\s|$)`);
+  return actions.some(
+    (action) =>
+      'addClass' in action && re.test(action.addClass.className),
+  );
+}
+
+/** Autoplay toggle-only hotspots are not page "actions" for turn prompts. */
+export function isAutoplayOnlyHotspot(
+  block: Extract<StoryBlock, { type: 'hotspot' }>,
+): boolean {
+  const actions = [...(block.onTap ?? []), ...(block.onComplete ?? [])];
+  if (block.sequence || block.requiredTaps != null) return false;
+  if (actions.length === 0) return false;
+  return actions.every((action) => 'toggleReadAloudAutoPlay' in action);
+}
+
+/**
+ * Whether a tap finishes this hotspot's goal (sequence / required taps /
+ * correct choice / simple tap). Wrong-choice taps (`is-wrong` without
+ * `is-correct`) never count.
+ */
+export function hotspotGoalCompleteAfterTap(args: {
+  block: Extract<StoryBlock, { type: 'hotspot' }>;
+  sequenceIndexAfter: number;
+  fireComplete: boolean;
+  actions: TapAction[];
+}): boolean {
+  const { block, sequenceIndexAfter, fireComplete, actions } = args;
+  if (isAutoplayOnlyHotspot(block)) return false;
+  if (actionsIncludeClass(actions, 'is-wrong') && !actionsIncludeClass(actions, 'is-correct')) {
+    return false;
+  }
+  if (fireComplete) return true;
+  const sequence = block.sequence;
+  if (sequence?.steps?.length) return sequenceIndexAfter >= sequence.steps.length;
+  if (sequence?.targets?.length) return sequenceIndexAfter >= sequence.targets.length;
+  if (block.requiredTaps != null) return false;
+  return true;
+}
+
 export function renderHotspotBlock(
   block: Extract<StoryBlock, { type: 'hotspot' }>,
-  onActions: (actions: TapAction[]) => void,
+  onActions: (actions: TapAction[], meta: HotspotTapMeta) => void,
 ): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
@@ -76,13 +123,19 @@ export function renderHotspotBlock(
       actions.push(...step.actions);
       sequenceIndex = step.nextIndex;
     }
-    onActions(actions);
     const next = advanceHotspotTaps(taps, completed, block.requiredTaps);
     taps = next.taps;
     completed = next.completed;
     if (next.fireComplete) {
-      onActions(block.onComplete ?? []);
+      actions.push(...(block.onComplete ?? []));
     }
+    const goalComplete = hotspotGoalCompleteAfterTap({
+      block,
+      sequenceIndexAfter: sequenceIndex,
+      fireComplete: next.fireComplete,
+      actions,
+    });
+    onActions(actions, { goalComplete });
   });
 
   return el;

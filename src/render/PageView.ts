@@ -2,12 +2,19 @@ import type { LoadedAssets } from '../load/loadStory.js';
 import type { Cue, StoryPage, TapAction } from '../schema/story.js';
 import { applyCueSpans } from '../sync/applyCueSpans.js';
 import { renderAreaBlock } from './blocks/AreaBlock.js';
-import { renderHotspotBlock } from './blocks/HotspotBlock.js';
+import {
+  renderHotspotBlock,
+  type HotspotTapMeta,
+} from './blocks/HotspotBlock.js';
 import { renderImageBlock } from './blocks/ImageBlock.js';
 import { renderTextBlock, type TextBlockTapHandler } from './blocks/TextBlock.js';
 
 export type PageViewHandlers = {
-  onTapActions: (actions: TapAction[], pageEl: HTMLElement) => void;
+  onTapActions: (
+    actions: TapAction[],
+    pageEl: HTMLElement,
+    meta?: HotspotTapMeta,
+  ) => void;
   onTextTapReadAloud?: TextBlockTapHandler;
   textTapReadAloud?: boolean;
 };

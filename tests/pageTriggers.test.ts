@@ -4,6 +4,7 @@ import type { StoryPage } from '../src/schema/story.ts';
 import {
   defaultHighlightTargets,
   filterTriggersForUnmetInteraction,
+  pageRequiresAction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
@@ -105,6 +106,42 @@ describe('pageTriggers helpers', () => {
     };
     assert.equal(trigger.highlight.items?.[0]?.asset, 'hl-a');
     assert.equal(trigger.highlight.items?.[0]?.zIndex, 3);
+  });
+
+  it('detects pages that require an action before page-turn pulse', () => {
+    assert.equal(pageRequiresAction(page), true);
+    assert.equal(
+      pageRequiresAction({
+        id: 'cover',
+        triggers: [],
+        blocks: [
+          {
+            id: 'ap',
+            type: 'hotspot',
+            layout: {},
+            onTap: [{ toggleReadAloudAutoPlay: ['page', 'off'] }],
+            onComplete: [],
+          },
+        ],
+      }),
+      false,
+    );
+    assert.equal(
+      pageRequiresAction({
+        id: 'sort',
+        triggers: [],
+        blocks: [
+          {
+            id: 'area',
+            type: 'area',
+            layout: {},
+            game: 'drag-match',
+            requireComplete: true,
+          },
+        ],
+      }),
+      true,
+    );
   });
 
   it('filters prompts for pages already interacted with', () => {

@@ -1,3 +1,4 @@
+import { isAutoplayOnlyHotspot } from '../render/blocks/HotspotBlock.js';
 import type {
   PageTrigger,
   ReadAloudAutoPlay,
@@ -42,4 +43,16 @@ export function filterTriggersForUnmetInteraction<
   T extends { page: Pick<StoryPage, 'id'> },
 >(items: readonly T[], interactedPageIds: ReadonlySet<string>): T[] {
   return items.filter(({ page }) => !interactedPageIds.has(page.id));
+}
+
+/**
+ * True when the page has a reader action that should finish before a
+ * page-turn pulse (requireComplete areas, or hotspots other than autoplay toggles).
+ */
+export function pageRequiresAction(page: StoryPage): boolean {
+  return page.blocks.some((block) => {
+    if (block.type === 'area') return Boolean(block.requireComplete);
+    if (block.type === 'hotspot') return !isAutoplayOnlyHotspot(block);
+    return false;
+  });
 }
