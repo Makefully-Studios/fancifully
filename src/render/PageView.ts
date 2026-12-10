@@ -74,7 +74,9 @@ export class PageView {
         this.element.appendChild(renderImageBlock(block, assets.images.get(block.asset)));
       } else if (block.type === 'hotspot') {
         this.element.appendChild(
-          renderHotspotBlock(block, (actions) => handlers.onTapActions(actions, this.element)),
+          renderHotspotBlock(block, (actions, meta) =>
+            handlers.onTapActions(actions, this.element, meta),
+          ),
         );
       } else if (block.type === 'area') {
         this.element.appendChild(renderAreaBlock(block));

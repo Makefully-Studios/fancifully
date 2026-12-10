@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.3]
+
+### Fixed
+
+- Page-turn pulse after hotspot goals (door taps, correct choices, required-tap sequences): `PageView` now forwards `goalComplete` from hotspots into Storybook
+
 ## [1.1.2]
 
 ### Added
