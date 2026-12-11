@@ -113,12 +113,23 @@ jobs:
           fi
 
       # No NODE_AUTH_TOKEN — OIDC trusted publisher (same as notefully/platypus).
-      # Do not pass --provenance: private source repos cannot publish provenance.
+      # Prefer default publish; on Sigstore/Rekor tlog outages retry without provenance.
       - name: Publish to npm
         if: steps.npm_exists.outputs.skip != 'true'
         env:
           NODE_AUTH_TOKEN: ''
-        run: npx -y npm@11.8.0 publish --access public --ignore-scripts
+        run: |
+          set -euo pipefail
+          PUBLISH_LOG="$(mktemp)"
+          if npx -y npm@11.8.0 publish --access public --ignore-scripts 2>&1 | tee "$PUBLISH_LOG"; then
+            exit 0
+          fi
+          if grep -Eiq 'TLOG_CREATE_ENTRY_ERROR|error creating tlog entry' "$PUBLISH_LOG"; then
+            echo "::warning::npm transparency-log publish failed; retrying with --provenance=false"
+            npx -y npm@11.8.0 publish --access public --ignore-scripts --provenance=false
+            exit 0
+          fi
+          exit 1
 
       - name: Create GitHub release
         if: steps.exists.outputs.skip != 'true'
