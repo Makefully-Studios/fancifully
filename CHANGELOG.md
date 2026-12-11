@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.10]
+
+### Changed
+
+- Fabric interop round-trips `layout.rotation` for text, hotspot, and area blocks (not only images)
+
 ## [1.1.9]
 
 ### Added

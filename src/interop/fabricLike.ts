@@ -76,6 +76,8 @@ export type FabricLikeTextDescriptor = {
   fontWeight?: string;
   fontStyle?: string;
   zIndex?: number;
+  /** Degrees — Fabric `angle` / story `layout.rotation`. */
+  angle?: number;
 };
 
 export type FabricLikeImageDescriptor = {
@@ -110,6 +112,8 @@ export type FabricLikeHotspotDescriptor = {
   sequence?: HotspotSequence;
   className?: string;
   zIndex?: number;
+  /** Degrees — Fabric `angle` / story `layout.rotation`. */
+  angle?: number;
 };
 
 export type FabricLikeAreaDescriptor = {
@@ -124,6 +128,8 @@ export type FabricLikeAreaDescriptor = {
   requireComplete?: boolean;
   params?: Record<string, unknown>;
   zIndex?: number;
+  /** Degrees — Fabric `angle` / story `layout.rotation`. */
+  angle?: number;
 };
 
 export type FabricLikeContentDescriptor =
@@ -206,12 +212,16 @@ export function fabricLikeToPage(
         fontWeight: obj.fontWeight || prevStyle?.fontWeight,
         fontStyle: obj.fontStyle || prevStyle?.fontStyle,
       };
+      const textLayout = serializeLayoutBox(left, top, width, height, prevText?.layout, pageSize, {
+        preserveHeight: true,
+      });
+      const textRotation = normalizeRotation(obj.angle ?? prevText?.layout?.rotation);
+      if (textRotation != null) textLayout.rotation = textRotation;
+      else delete textLayout.rotation;
       nextEditable.push({
         id: blockId,
         type: 'text',
-        layout: serializeLayoutBox(left, top, width, height, prevText?.layout, pageSize, {
-          preserveHeight: true,
-        }),
+        layout: textLayout,
         html,
         style,
         htmlSrc: prevText?.htmlSrc,
@@ -249,10 +259,14 @@ export function fabricLikeToPage(
       const prevHotspot = prev && prev.type === 'hotspot' ? prev : undefined;
       const className = obj.className ?? prevHotspot?.className;
       const sequence = obj.sequence ?? prevHotspot?.sequence;
+      const layout = serializeLayoutBox(left, top, width, height, prevHotspot?.layout, pageSize);
+      const rotation = normalizeRotation(obj.angle ?? prevHotspot?.layout?.rotation);
+      if (rotation != null) layout.rotation = rotation;
+      else delete layout.rotation;
       nextEditable.push({
         id: blockId,
         type: 'hotspot',
-        layout: serializeLayoutBox(left, top, width, height, prevHotspot?.layout, pageSize),
+        layout,
         onTap: obj.onTap ?? prevHotspot?.onTap ?? [],
         onComplete: obj.onComplete ?? prevHotspot?.onComplete ?? [],
         requiredTaps: obj.requiredTaps ?? prevHotspot?.requiredTaps,
@@ -267,10 +281,14 @@ export function fabricLikeToPage(
       const prevArea = prev && prev.type === 'area' ? prev : undefined;
       const game = obj.game ?? prevArea?.game;
       if (!game) continue;
+      const layout = serializeLayoutBox(left, top, width, height, prevArea?.layout, pageSize);
+      const rotation = normalizeRotation(obj.angle ?? prevArea?.layout?.rotation);
+      if (rotation != null) layout.rotation = rotation;
+      else delete layout.rotation;
       nextEditable.push({
         id: blockId,
         type: 'area',
-        layout: serializeLayoutBox(left, top, width, height, prevArea?.layout, pageSize),
+        layout,
         game,
         params: obj.params ?? prevArea?.params,
         ariaLabel: obj.ariaLabel ?? prevArea?.ariaLabel,
@@ -347,6 +365,7 @@ export function pageToFabricLike(
         lineHeight: resolveCssLineHeight(block.style?.lineHeight, fontSize, 1.35),
         fontWeight: block.style?.fontWeight,
         fontStyle: block.style?.fontStyle,
+        ...angleField(block.layout?.rotation),
         ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'image') {
@@ -385,6 +404,7 @@ export function pageToFabricLike(
         requiredTaps: block.requiredTaps,
         sequence: block.sequence,
         className: block.className,
+        ...angleField(block.layout?.rotation),
         ...zIndexField(block.zIndex),
       });
     } else if (block.type === 'area') {
@@ -400,6 +420,7 @@ export function pageToFabricLike(
         ariaLabel: block.ariaLabel,
         requireComplete: block.requireComplete,
         params: block.params,
+        ...angleField(block.layout?.rotation),
         ...zIndexField(block.zIndex),
       });
     }
