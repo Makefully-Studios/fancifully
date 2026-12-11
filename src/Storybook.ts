@@ -50,11 +50,17 @@ import {
 import type { HotspotTapMeta } from './render/blocks/HotspotBlock.js';
 import {
   filterTriggersForUnmetInteraction,
-  pageRequiresAction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
 } from './sync/pageTriggers.js';
+import {
+  createPageTurnRegister,
+  isPageTurnRegisterReady,
+  satisfyPageTurnGate,
+  satisfyPageTurnGateAll,
+  type PageTurnRegister,
+} from './sync/pageTurnReady.js';
 import { setButtonIconContent } from './ui/iconifyIcon.js';
 
 export type StorybookChromeOptions = {
@@ -194,8 +200,13 @@ export class Storybook {
   private interactedPageIds = new Set<string>();
   /** Pages whose authored interaction goal finished (hotspot goal / area complete). */
   private actionCompletePageIds = new Set<string>();
-  /** Story (+ instruction) VO cycle finished for the current spread; used with page-turn pulse. */
-  private pageTurnVoReady = false;
+  /**
+   * Per-visible-page gates (`storyVo` / `instructionVo` / `action`) that must
+   * all clear before the autoplay page-turn pulse. Empty map = unarmed.
+   */
+  private pageTurnRegister: PageTurnRegister = new Map();
+  /** Page whose instruction VO is currently playing (for per-page gate clear). */
+  private instructionPageId: string | null = null;
   private btnPrev: HTMLButtonElement;
   private btnRead: HTMLButtonElement;
   private btnNext: HTMLButtonElement;
@@ -602,6 +613,7 @@ export class Storybook {
     if (this.navLocked) return Promise.resolve();
     const clips = this.buildReadAloudClips();
     this.bookAdvanceArmed = this.readAloudAutoPlay === 'book';
+    this.armPageTurnRegister();
     this.readAloudPhase = 'story';
     if (clips.length === 0) {
       this.handleReadAloudComplete();
@@ -922,35 +934,49 @@ export class Storybook {
   }
 
   /**
-   * Pulse the next control when autoplay is on, VO for the page is done, and
-   * any authored action is finished (or the page has no action).
+   * Pulse the next control when autoplay is on and every visible page has
+   * cleared its readiness register (story VO, instruction VO if any, action).
    */
   private syncPageTurnPulse(): void {
     const autoplayOn =
       this.readAloudAutoPlay === 'page' || this.readAloudAutoPlay === 'book';
     const canNext =
       this.pager.canNext && !this.hasIncompleteAreaGate() && !this.navLocked;
-    const actionReady = this.visibleStoryPages().every(
-      (page) =>
-        !pageRequiresAction(page) || this.actionCompletePageIds.has(page.id),
-    );
+    const registerReady = isPageTurnRegisterReady(this.pageTurnRegister);
     const show =
       autoplayOn &&
       canNext &&
-      this.pageTurnVoReady &&
-      actionReady &&
+      registerReady &&
       !this.readAloud.isPlaying();
     this.btnNext.classList.toggle('fc-page-turn-pulse', show);
+    if (registerReady) this.tryBookAdvance();
+  }
+
+  /** Arm per-page gates for the current spread when autoplay will drive VO. */
+  private armPageTurnRegister(): void {
+    if (this.readAloudAutoPlay !== 'page' && this.readAloudAutoPlay !== 'book') {
+      this.pageTurnRegister = new Map();
+      this.syncPageTurnPulse();
+      return;
+    }
+    this.pageTurnRegister = createPageTurnRegister(
+      this.visibleStoryPages(),
+      this.readAloudAutoPlay,
+    );
+    // Preserve completions / early interactions across a mid-page Read replay.
+    for (const pageId of this.actionCompletePageIds) {
+      satisfyPageTurnGate(this.pageTurnRegister, pageId, 'action');
+    }
+    for (const pageId of this.interactedPageIds) {
+      satisfyPageTurnGate(this.pageTurnRegister, pageId, 'instructionVo');
+    }
+    this.syncPageTurnPulse();
   }
 
   private markPageActionComplete(pageId: string): void {
     if (!pageId) return;
     this.actionCompletePageIds.add(pageId);
-    this.syncPageTurnPulse();
-  }
-
-  private markPageTurnVoReady(): void {
-    this.pageTurnVoReady = true;
+    satisfyPageTurnGate(this.pageTurnRegister, pageId, 'action');
     this.syncPageTurnPulse();
   }
 
@@ -1143,13 +1169,23 @@ export class Storybook {
     if (this.readAloudPhase === 'instruction') {
       this.readAloudPhase = 'idle';
       this.emit('voend', { phase: 'instruction' });
-      this.markPageTurnVoReady();
-      this.tryBookAdvance();
+      if (this.instructionPageId) {
+        satisfyPageTurnGate(
+          this.pageTurnRegister,
+          this.instructionPageId,
+          'instructionVo',
+        );
+        this.instructionPageId = null;
+      } else {
+        satisfyPageTurnGateAll(this.pageTurnRegister, 'instructionVo');
+      }
+      this.syncPageTurnPulse();
       return;
     }
     if (this.readAloudPhase === 'story') {
       this.readAloudPhase = 'idle';
       this.emit('voend', { phase: 'story' });
+      satisfyPageTurnGateAll(this.pageTurnRegister, 'storyVo');
       this.scheduleAfterReadAloudTriggers();
       return;
     }
@@ -1157,9 +1193,11 @@ export class Storybook {
 
   private tryBookAdvance(): void {
     if (!this.bookAdvanceArmed) return;
-    this.bookAdvanceArmed = false;
     if (this.readAloudAutoPlay !== 'book' || this.navLocked) return;
     if (this.hasIncompleteAreaGate() || !this.pager.canNext) return;
+    if (!isPageTurnRegisterReady(this.pageTurnRegister)) return;
+    if (this.readAloud.isPlaying()) return;
+    this.bookAdvanceArmed = false;
     void this.next();
   }
 
@@ -1178,7 +1216,8 @@ export class Storybook {
     this.triggerTimers = [];
     this.interactedPageIds.clear();
     this.actionCompletePageIds.clear();
-    this.pageTurnVoReady = false;
+    this.pageTurnRegister = new Map();
+    this.instructionPageId = null;
     this.clearAttention();
     this.btnNext.classList.remove('fc-page-turn-pulse');
   }
@@ -1186,6 +1225,9 @@ export class Storybook {
   private markPageInteracted(pageId: string): void {
     if (!pageId) return;
     this.interactedPageIds.add(pageId);
+    // Instructional VO will not play after the reader already acted.
+    satisfyPageTurnGate(this.pageTurnRegister, pageId, 'instructionVo');
+    this.syncPageTurnPulse();
   }
 
   private clearAttention(): void {
@@ -1223,14 +1265,21 @@ export class Storybook {
       }
     }
 
+    // Already-interacted pages skip instructional VO — waive that gate now.
+    for (const { page } of matching) {
+      if (this.interactedPageIds.has(page.id)) {
+        satisfyPageTurnGate(this.pageTurnRegister, page.id, 'instructionVo');
+      }
+    }
+
     const pending = filterTriggersForUnmetInteraction(
       matching,
       this.interactedPageIds,
     );
 
     if (pending.length === 0) {
-      this.markPageTurnVoReady();
-      this.tryBookAdvance();
+      satisfyPageTurnGateAll(this.pageTurnRegister, 'instructionVo');
+      this.syncPageTurnPulse();
       return;
     }
 
@@ -1249,10 +1298,12 @@ export class Storybook {
 
     if (!hasInstruction) {
       const timer = setTimeout(() => {
-        this.markPageTurnVoReady();
-        this.tryBookAdvance();
+        satisfyPageTurnGateAll(this.pageTurnRegister, 'instructionVo');
+        this.syncPageTurnPulse();
       }, maxDelay);
       this.triggerTimers.push(timer);
+    } else {
+      this.syncPageTurnPulse();
     }
   }
 
@@ -1260,8 +1311,8 @@ export class Storybook {
     // Race: interaction during delay after story VO (or before pageEnter hint).
     if (this.interactedPageIds.has(page.id)) {
       if (trigger.readAloud) {
-        this.markPageTurnVoReady();
-        this.tryBookAdvance();
+        satisfyPageTurnGate(this.pageTurnRegister, page.id, 'instructionVo');
+        this.syncPageTurnPulse();
       }
       return;
     }
@@ -1320,19 +1371,19 @@ export class Storybook {
   }
 
   private async playInstructionReadAloud(
-    _page: StoryPage,
+    page: StoryPage,
     trigger: PageTrigger,
   ): Promise<void> {
     const spec = trigger.readAloud;
     if (!spec) return;
     const audioMeta = this.loaded.assets.audioUrls.get(spec.audio);
     if (!audioMeta) {
-      this.markPageTurnVoReady();
-      this.tryBookAdvance();
+      satisfyPageTurnGate(this.pageTurnRegister, page.id, 'instructionVo');
+      this.syncPageTurnPulse();
       return;
     }
+    this.instructionPageId = page.id;
     this.readAloudPhase = 'instruction';
-    this.pageTurnVoReady = false;
     this.syncPageTurnPulse();
     // Captions-only: no `root`, so word cues never drive in-book `.fc-cue`.
     // Prefer embedded SYLT line CC; sidecar `-ix.vtt` remains a soft fallback.

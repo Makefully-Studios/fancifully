@@ -38,6 +38,16 @@ export {
   pageRequiresAction,
 } from './sync/pageTriggers.js';
 export {
+  createPageTurnRegister,
+  isPageTurnRegisterReady,
+  pageHasInstructionVo,
+  pageHasStoryVo,
+  satisfyPageTurnGate,
+  satisfyPageTurnGateAll,
+  type PageTurnGate,
+  type PageTurnRegister,
+} from './sync/pageTurnReady.js';
+export {
   isAutoplayOnlyHotspot,
   hotspotGoalCompleteAfterTap,
   type HotspotTapMeta,

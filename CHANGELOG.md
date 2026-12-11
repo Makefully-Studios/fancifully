@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.4]
+
+### Changed
+
+- Page-turn pulse readiness is now a per-page completion register (`storyVo` / `instructionVo` / `action`) across the visible spread: early interactions waive instructional VO, and two-page views wait until every visible page clears its gates
+
 ## [1.1.3]
 
 ### Fixed
