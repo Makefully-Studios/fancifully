@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.5]
+
+### Added
+
+- Configurable idle instruction VO: after instruction VO finishes, replay it every 8s by default while the page action is still incomplete (`instructionIdleRepeatMs` host option; per-trigger `idleRepeatMs`, or `false` to disable). Quiet-only like Platypus Idler — countdown resets on interaction and while VO is playing / paused
+
 ## [1.1.4]
 
 ### Changed

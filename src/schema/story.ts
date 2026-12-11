@@ -124,6 +124,12 @@ export const pageTriggerSchema = z.object({
   highlight: pageHighlightSchema.optional(),
   /** Optional instruction / prompt VO (separate from story text-block VO). */
   readAloud: readAloudSpecSchema.optional(),
+  /**
+   * After instruction VO finishes, replay it on this interval (ms) while the
+   * page action is still incomplete. `false` disables idle for this trigger.
+   * When omitted, the host `instructionIdleRepeatMs` default applies (8000).
+   */
+  idleRepeatMs: z.union([z.number().nonnegative(), z.literal(false)]).optional(),
 });
 
 const textBlockSchema = z.object({

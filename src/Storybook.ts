@@ -49,7 +49,12 @@ import {
 } from './springroll/loading.js';
 import type { HotspotTapMeta } from './render/blocks/HotspotBlock.js';
 import {
+  DEFAULT_INSTRUCTION_IDLE_MS,
+  resolveInstructionIdleMs,
+} from './sync/instructionIdle.js';
+import {
   filterTriggersForUnmetInteraction,
+  pageRequiresAction,
   resolveHighlightClassName,
   resolveHighlightTargets,
   triggerMatchesAutoPlay,
@@ -112,6 +117,12 @@ export type StorybookOptions = {
    * Default `true`. Set `false` to highlight only the active cue word/phrase.
    */
   cueReadHighlight?: boolean;
+  /**
+   * After instruction VO finishes, replay it every N ms while the page action
+   * is still incomplete (Platypus Idler-style). Default `8000`. Pass `false`
+   * to disable. Per-trigger `idleRepeatMs` overrides this.
+   */
+  instructionIdleRepeatMs?: number | false;
   /** Extra progress listener (SpringRoll Container also receives progress/loading). */
   onProgress?: (progress: LoadProgress) => void;
   /** Built-in Prev / Read / Next chrome labels and visibility. */
@@ -207,6 +218,23 @@ export class Storybook {
   private pageTurnRegister: PageTurnRegister = new Map();
   /** Page whose instruction VO is currently playing (for per-page gate clear). */
   private instructionPageId: string | null = null;
+  /** Trigger for the in-flight instruction VO (idle re-arm after it ends). */
+  private instructionTrigger: PageTrigger | null = null;
+  /**
+   * Host default for instruction idle repeats. `false` disables unless a
+   * trigger sets its own `idleRepeatMs`.
+   */
+  private instructionIdleRepeatMs: number | false = DEFAULT_INSTRUCTION_IDLE_MS;
+  /** Armed idle instruction loops keyed by page id. */
+  private instructionIdleByPage = new Map<
+    string,
+    {
+      page: StoryPage;
+      trigger: PageTrigger;
+      repeatMs: number;
+      timer: ReturnType<typeof setTimeout> | null;
+    }
+  >();
   private btnPrev: HTMLButtonElement;
   private btnRead: HTMLButtonElement;
   private btnNext: HTMLButtonElement;
@@ -243,6 +271,7 @@ export class Storybook {
     cueHighlightColor?: string,
     cueReadHighlight = true,
     textTapReadAloud = false,
+    instructionIdleRepeatMs: number | false = DEFAULT_INSTRUCTION_IDLE_MS,
   ) {
     this.root = container;
     this.loaded = loaded;
@@ -251,6 +280,7 @@ export class Storybook {
     this.readAloudAutoPlay = readAloudAutoPlay;
     this.textTapReadAloud = textTapReadAloud;
     this.readAloudCaptions = readAloudCaptions;
+    this.instructionIdleRepeatMs = instructionIdleRepeatMs;
     this.chromeHiddenByOptions = Boolean(chromeOptions.hidden);
     if (pageGames) {
       for (const [id, factory] of Object.entries(pageGames)) {
@@ -427,6 +457,7 @@ export class Storybook {
       options.cueHighlightColor,
       options.cueReadHighlight ?? true,
       options.textTapReadAloud ?? false,
+      options.instructionIdleRepeatMs ?? DEFAULT_INSTRUCTION_IDLE_MS,
     );
 
     book.pager.updateLayout(
@@ -977,6 +1008,7 @@ export class Storybook {
     if (!pageId) return;
     this.actionCompletePageIds.add(pageId);
     satisfyPageTurnGate(this.pageTurnRegister, pageId, 'action');
+    this.clearInstructionIdle(pageId);
     this.syncPageTurnPulse();
   }
 
@@ -1169,17 +1201,20 @@ export class Storybook {
     if (this.readAloudPhase === 'instruction') {
       this.readAloudPhase = 'idle';
       this.emit('voend', { phase: 'instruction' });
-      if (this.instructionPageId) {
-        satisfyPageTurnGate(
-          this.pageTurnRegister,
-          this.instructionPageId,
-          'instructionVo',
-        );
+      const pageId = this.instructionPageId;
+      const trigger = this.instructionTrigger;
+      if (pageId) {
+        satisfyPageTurnGate(this.pageTurnRegister, pageId, 'instructionVo');
         this.instructionPageId = null;
       } else {
         satisfyPageTurnGateAll(this.pageTurnRegister, 'instructionVo');
       }
+      this.instructionTrigger = null;
       this.syncPageTurnPulse();
+      if (pageId && trigger) {
+        const page = this.loaded.story.pages.find((p) => p.id === pageId);
+        if (page) this.armInstructionIdle(page, trigger);
+      }
       return;
     }
     if (this.readAloudPhase === 'story') {
@@ -1218,6 +1253,8 @@ export class Storybook {
     this.actionCompletePageIds.clear();
     this.pageTurnRegister = new Map();
     this.instructionPageId = null;
+    this.instructionTrigger = null;
+    this.clearAllInstructionIdle();
     this.clearAttention();
     this.btnNext.classList.remove('fc-page-turn-pulse');
   }
@@ -1227,7 +1264,87 @@ export class Storybook {
     this.interactedPageIds.add(pageId);
     // Instructional VO will not play after the reader already acted.
     satisfyPageTurnGate(this.pageTurnRegister, pageId, 'instructionVo');
+    // Any interaction resets the idle countdown (Platypus Idler-style).
+    this.resetInstructionIdle(pageId);
     this.syncPageTurnPulse();
+  }
+
+  private clearInstructionIdle(pageId: string): void {
+    const entry = this.instructionIdleByPage.get(pageId);
+    if (!entry) return;
+    if (entry.timer) clearTimeout(entry.timer);
+    this.instructionIdleByPage.delete(pageId);
+  }
+
+  private clearAllInstructionIdle(): void {
+    for (const pageId of [...this.instructionIdleByPage.keys()]) {
+      this.clearInstructionIdle(pageId);
+    }
+  }
+
+  /**
+   * Arm / re-arm idle instruction VO for a page while its action is incomplete.
+   */
+  private armInstructionIdle(page: StoryPage, trigger: PageTrigger): void {
+    if (!trigger.readAloud) return;
+    if (!pageRequiresAction(page)) return;
+    if (this.actionCompletePageIds.has(page.id)) {
+      this.clearInstructionIdle(page.id);
+      return;
+    }
+    const repeatMs = resolveInstructionIdleMs(
+      trigger,
+      this.instructionIdleRepeatMs,
+    );
+    if (repeatMs === false) {
+      this.clearInstructionIdle(page.id);
+      return;
+    }
+    const existing = this.instructionIdleByPage.get(page.id);
+    if (existing?.timer) clearTimeout(existing.timer);
+    this.instructionIdleByPage.set(page.id, {
+      page,
+      trigger,
+      repeatMs,
+      timer: null,
+    });
+    this.scheduleInstructionIdle(page.id);
+  }
+
+  private resetInstructionIdle(pageId: string): void {
+    const entry = this.instructionIdleByPage.get(pageId);
+    if (!entry) return;
+    if (this.actionCompletePageIds.has(pageId)) {
+      this.clearInstructionIdle(pageId);
+      return;
+    }
+    this.scheduleInstructionIdle(pageId);
+  }
+
+  private scheduleInstructionIdle(pageId: string): void {
+    const entry = this.instructionIdleByPage.get(pageId);
+    if (!entry) return;
+    if (entry.timer) clearTimeout(entry.timer);
+    entry.timer = setTimeout(() => {
+      entry.timer = null;
+      this.onInstructionIdleFire(pageId);
+    }, entry.repeatMs);
+  }
+
+  private onInstructionIdleFire(pageId: string): void {
+    const entry = this.instructionIdleByPage.get(pageId);
+    if (!entry) return;
+    if (this.destroyed || this.navLocked) return;
+    if (this.actionCompletePageIds.has(pageId)) {
+      this.clearInstructionIdle(pageId);
+      return;
+    }
+    // Quiet-only: while VO plays or audio is paused, restart the full wait.
+    if (this.readAloud.isPlaying() || this.bus.isPaused) {
+      this.scheduleInstructionIdle(pageId);
+      return;
+    }
+    void this.playInstructionReadAloud(entry.page, entry.trigger);
   }
 
   private clearAttention(): void {
@@ -1280,6 +1397,10 @@ export class Storybook {
     if (pending.length === 0) {
       satisfyPageTurnGateAll(this.pageTurnRegister, 'instructionVo');
       this.syncPageTurnPulse();
+      // Early interaction skipped the prompt — still idle-hint if action remains.
+      for (const { page, trigger } of matching) {
+        if (trigger.readAloud) this.armInstructionIdle(page, trigger);
+      }
       return;
     }
 
@@ -1313,6 +1434,7 @@ export class Storybook {
       if (trigger.readAloud) {
         satisfyPageTurnGate(this.pageTurnRegister, page.id, 'instructionVo');
         this.syncPageTurnPulse();
+        this.armInstructionIdle(page, trigger);
       }
       return;
     }
@@ -1380,9 +1502,17 @@ export class Storybook {
     if (!audioMeta) {
       satisfyPageTurnGate(this.pageTurnRegister, page.id, 'instructionVo');
       this.syncPageTurnPulse();
+      this.armInstructionIdle(page, trigger);
       return;
     }
+    // Pause idle countdown while instruction VO plays.
+    const idle = this.instructionIdleByPage.get(page.id);
+    if (idle?.timer) {
+      clearTimeout(idle.timer);
+      idle.timer = null;
+    }
     this.instructionPageId = page.id;
+    this.instructionTrigger = trigger;
     this.readAloudPhase = 'instruction';
     this.syncPageTurnPulse();
     // Captions-only: no `root`, so word cues never drive in-book `.fc-cue`.

@@ -48,6 +48,10 @@ export {
   type PageTurnRegister,
 } from './sync/pageTurnReady.js';
 export {
+  DEFAULT_INSTRUCTION_IDLE_MS,
+  resolveInstructionIdleMs,
+} from './sync/instructionIdle.js';
+export {
   isAutoplayOnlyHotspot,
   hotspotGoalCompleteAfterTap,
   type HotspotTapMeta,
