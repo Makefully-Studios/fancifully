@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.7]
+
+### Fixed
+
+- Tap/`play` actions now use one-shot audio elements so concurrent SFX (count VO + celebration) can overlap instead of cutting each other off
+
 ## [1.1.6]
 
 ### Fixed

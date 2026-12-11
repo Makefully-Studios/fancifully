@@ -28,6 +28,7 @@ import { downloadBlob, packFanci } from './pack/packFanci.js';
 import { applyLayout, applyZIndex } from './render/layout.js';
 import { SpreadView, type StageZoom } from './render/SpreadView.js';
 import type {
+  AudioChannel,
   Cue,
   LayoutBox,
   PageHighlightArtItem,
@@ -190,7 +191,8 @@ export class Storybook {
   private readAloud: ReadAloudPlayer;
   private springroll: SpringrollLike | null;
   private bindings: ReturnType<typeof bindApplication> | null = null;
-  private sfxAudio: HTMLAudioElement;
+  /** Ephemeral tap/`play` action audio so concurrent SFX (e.g. count + celebrate) can overlap. */
+  private tapAudioElements = new Set<HTMLAudioElement>();
   private unbindSwipe: (() => void) | null = null;
   private resizeObserver: ResizeObserver | null = null;
   private listeners = new Map<string, Set<Listener<keyof StorybookEvents>>>();
@@ -373,9 +375,6 @@ export class Storybook {
     this.readAloud = new ReadAloudPlayer(this.bus);
     this.readAloud.setCueReadHighlight(cueReadHighlight);
     this.readAloud.onComplete(() => this.handleReadAloudComplete());
-    this.sfxAudio = new Audio();
-    this.bus.register(this.sfxAudio, 'sfx');
-
     this.stage.appendChild(this.spreadView.element);
     this.element.append(this.stage, this.captionsEl, this.chrome);
     this.root.appendChild(this.element);
@@ -914,7 +913,11 @@ export class Storybook {
     this.clearPageTriggers();
     this.teardownPageGames();
     this.readAloud.destroy();
-    this.bus.unregister(this.sfxAudio);
+    for (const el of this.tapAudioElements) {
+      el.pause();
+      this.bus.unregister(el);
+    }
+    this.tapAudioElements.clear();
     this.bindings?.destroy();
     this.unbindSwipe?.();
     this.resizeObserver?.disconnect();
@@ -1605,9 +1608,7 @@ export class Storybook {
       if ('play' in action) {
         const meta = this.loaded.assets.audioUrls.get(action.play);
         if (!meta) continue;
-        this.sfxAudio.src = meta.url;
-        this.bus.applyTo(this.sfxAudio, meta.channel);
-        void this.sfxAudio.play().catch(() => undefined);
+        this.playTapAudio(meta.url, meta.channel);
       } else if ('toggleClass' in action) {
         this.applyClassAction(pageEl, action.toggleClass, 'toggle');
       } else if ('addClass' in action) {
@@ -1642,6 +1643,21 @@ export class Storybook {
     if (!loaded?.src) return;
     img.src = loaded.src;
     target.dataset.asset = spec.asset;
+  }
+
+  private playTapAudio(url: string, channel: AudioChannel): void {
+    const el = new Audio(url);
+    this.tapAudioElements.add(el);
+    this.bus.register(el, channel);
+    const cleanup = () => {
+      this.tapAudioElements.delete(el);
+      this.bus.unregister(el);
+      el.removeEventListener('ended', cleanup);
+      el.removeEventListener('error', cleanup);
+    };
+    el.addEventListener('ended', cleanup);
+    el.addEventListener('error', cleanup);
+    void el.play().catch(() => cleanup());
   }
 
   private applyClassAction(
