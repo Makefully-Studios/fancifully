@@ -11,6 +11,7 @@ export type {
   DragMatchLayer,
   DragMatchDropEffect,
   DragMatchOriginState,
+  DragMatchPlaceAlign,
 } from './dragMatch.js';
 export {
   defaultPieceLayout,

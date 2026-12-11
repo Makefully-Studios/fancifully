@@ -139,6 +139,7 @@ export {
   type DragMatchLayer,
   type DragMatchDropEffect,
   type DragMatchOriginState,
+  type DragMatchPlaceAlign,
   type CountUnitsParams,
 } from './games/builtins.js';
 import { registerBuiltInPageGames as _registerBuiltIns } from './games/builtins.js';

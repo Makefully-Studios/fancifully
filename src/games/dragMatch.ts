@@ -81,6 +81,12 @@ export type DragMatchLayer = {
   hidden?: boolean;
 };
 
+/** How an unscaled placed piece lines up with its zone box (default top-left). */
+export type DragMatchPlaceAlign = {
+  horizontal?: 'left' | 'center' | 'right';
+  vertical?: 'top' | 'center' | 'bottom';
+};
+
 export type DragMatchParams = {
   pieces: DragMatchPiece[];
   zones: DragMatchZone[];
@@ -97,6 +103,11 @@ export type DragMatchParams = {
    * Default false (with `scaleToDestination` false, size never leaves authored layout).
    */
   scaleToOrigin?: boolean;
+  /**
+   * Anchor for placed pieces when not adopting the zone box
+   * (`scaleToDestination` false or `hidePiece`). Default `{ horizontal: 'left', vertical: 'top' }`.
+   */
+  placeAlign?: DragMatchPlaceAlign;
 };
 
 /** Default zone row across the upper board (area-relative %). */
@@ -361,23 +372,67 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
     layers: layers.length ? layers : undefined,
     scaleToDestination: raw.scaleToDestination === true ? true : undefined,
     scaleToOrigin: raw.scaleToOrigin === true ? true : undefined,
+    placeAlign: parsePlaceAlign(raw.placeAlign),
   };
 }
 
-/** Place layout: zone box when scaling to destination, else authored size at zone origin. */
+function parsePlaceAlign(raw: unknown): DragMatchPlaceAlign | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const o = raw as Record<string, unknown>;
+  const horizontal =
+    o.horizontal === 'left' || o.horizontal === 'center' || o.horizontal === 'right'
+      ? o.horizontal
+      : undefined;
+  const vertical =
+    o.vertical === 'top' || o.vertical === 'center' || o.vertical === 'bottom'
+      ? o.vertical
+      : undefined;
+  if (!horizontal && !vertical) return undefined;
+  return { horizontal, vertical };
+}
+
+function formatAreaPercent(value: number): string {
+  const rounded = Math.round(value * 1000) / 1000;
+  return `${rounded}%`;
+}
+
+/**
+ * Place layout: zone box when scaling to destination, else authored size
+ * anchored to the zone via `placeAlign` (default top-left).
+ */
 export function dragMatchPlaceLayout(
   pieceLayout: LayoutBox,
   zoneLayout: LayoutBox,
-  opts: { scaleToDestination?: boolean; hidePiece?: boolean },
+  opts: {
+    scaleToDestination?: boolean;
+    hidePiece?: boolean;
+    placeAlign?: DragMatchPlaceAlign;
+    /** Area pixel size for resolving mixed %/px boxes; defaults to a 100×100 unit square. */
+    areaSize?: { width: number; height: number };
+  },
 ): LayoutBox {
-  if (!opts.scaleToDestination || opts.hidePiece) {
-    return {
-      ...pieceLayout,
-      x: zoneLayout.x,
-      y: zoneLayout.y,
-    };
+  if (opts.scaleToDestination && !opts.hidePiece) {
+    return zoneLayout;
   }
-  return zoneLayout;
+  const area = opts.areaSize ?? { width: 100, height: 100 };
+  const piece = layoutBoxToAreaPercent(pieceLayout, area);
+  const zone = layoutBoxToAreaPercent(zoneLayout, area);
+  const h = opts.placeAlign?.horizontal ?? 'left';
+  const v = opts.placeAlign?.vertical ?? 'top';
+
+  let x = zone.x;
+  if (h === 'center') x = zone.x + (zone.width - piece.width) / 2;
+  else if (h === 'right') x = zone.x + zone.width - piece.width;
+
+  let y = zone.y;
+  if (v === 'center') y = zone.y + (zone.height - piece.height) / 2;
+  else if (v === 'bottom') y = zone.y + zone.height - piece.height;
+
+  return {
+    ...pieceLayout,
+    x: formatAreaPercent(x),
+    y: formatAreaPercent(y),
+  };
 }
 
 function parseDropEffect(raw: unknown): DragMatchDropEffect | undefined {
@@ -428,6 +483,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
   const { pieces, zones, layers = [] } = params;
   const scaleToDestination = params.scaleToDestination === true;
   const scaleToOrigin = params.scaleToOrigin === true;
+  const placeAlign = params.placeAlign;
   const placedPieces = new Set<string>();
   /** Pieces currently away from origin (dragging or placed). */
   const awayFromOrigin = new Set<string>();
@@ -682,9 +738,12 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       // zone's stacking context cannot hide the piece; raise above the zone.
       const zoneZ = zone?.zIndex ?? 0;
       const placedZ = Math.max(zoneZ + 1, piece.zIndex ?? 0);
+      const areaRect = el.getBoundingClientRect();
       const placeLayout = dragMatchPlaceLayout(piece.layout, zoneLayout, {
         scaleToDestination,
         hidePiece: zone?.correctDrop?.hidePiece === true,
+        placeAlign,
+        areaSize: { width: areaRect.width, height: areaRect.height },
       });
       applyLayout(pieceEl, placeLayout, el);
       applyItemZIndex(pieceEl, placedZ);

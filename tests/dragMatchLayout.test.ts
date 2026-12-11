@@ -47,4 +47,20 @@ describe('drag-match layouts', () => {
       { x: '40%', y: '50%', width: '25%', height: '30%' },
     );
   });
+
+  it('dragMatchPlaceLayout anchors with placeAlign (e.g. bottom-center)', () => {
+    const piece = { x: '0%', y: '0%', width: '20%', height: '30%' };
+    const zone = { x: '40%', y: '50%', width: '10%', height: '10%' };
+    assert.deepEqual(
+      dragMatchPlaceLayout(piece, zone, {
+        placeAlign: { horizontal: 'center', vertical: 'bottom' },
+      }),
+      {
+        x: '35%',
+        y: '30%',
+        width: '20%',
+        height: '30%',
+      },
+    );
+  });
 });

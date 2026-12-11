@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.9]
+
+### Added
+
+- `fc.drag-match` `placeAlign: { horizontal?, vertical? }` — anchor unscaled placed pieces to the zone (default top-left; e.g. bottom-center)
+
 ## [1.1.8]
 
 ### Changed
