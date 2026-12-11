@@ -131,6 +131,7 @@ export {
   COUNT_UNITS_GAME_ID,
   defaultPieceLayout,
   defaultZoneLayout,
+  dragMatchPlaceLayout,
   layoutBoxToAreaPercent,
   type DragMatchParams,
   type DragMatchPiece,

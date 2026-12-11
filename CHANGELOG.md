@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.8]
+
+### Changed
+
+- `fc.drag-match` no longer scales pieces to destination (or restores origin size after a scaled place) unless opted in via `scaleToDestination` / `scaleToOrigin` (both default `false`)
+
 ## [1.1.7]
 
 ### Fixed

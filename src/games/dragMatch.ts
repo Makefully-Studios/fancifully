@@ -86,6 +86,17 @@ export type DragMatchParams = {
   zones: DragMatchZone[];
   /** Optional absolute scenery layers that share the area stacking context. */
   layers?: DragMatchLayer[];
+  /**
+   * When true, ease piece size toward the matching zone while dragging and
+   * adopt the zone box on place (unless `correctDrop.hidePiece`). Default false.
+   */
+  scaleToDestination?: boolean;
+  /**
+   * When true, restore `piece.layout` size on return to origin. When false and
+   * the piece was destination-scaled, keep that size at the origin position.
+   * Default false (with `scaleToDestination` false, size never leaves authored layout).
+   */
+  scaleToOrigin?: boolean;
 };
 
 /** Default zone row across the upper board (area-relative %). */
@@ -344,7 +355,29 @@ function parseParams(raw: Record<string, unknown> | undefined): DragMatchParams 
     });
   }
 
-  return { pieces, zones, layers: layers.length ? layers : undefined };
+  return {
+    pieces,
+    zones,
+    layers: layers.length ? layers : undefined,
+    scaleToDestination: raw.scaleToDestination === true ? true : undefined,
+    scaleToOrigin: raw.scaleToOrigin === true ? true : undefined,
+  };
+}
+
+/** Place layout: zone box when scaling to destination, else authored size at zone origin. */
+export function dragMatchPlaceLayout(
+  pieceLayout: LayoutBox,
+  zoneLayout: LayoutBox,
+  opts: { scaleToDestination?: boolean; hidePiece?: boolean },
+): LayoutBox {
+  if (!opts.scaleToDestination || opts.hidePiece) {
+    return {
+      ...pieceLayout,
+      x: zoneLayout.x,
+      y: zoneLayout.y,
+    };
+  }
+  return zoneLayout;
 }
 
 function parseDropEffect(raw: unknown): DragMatchDropEffect | undefined {
@@ -393,6 +426,8 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
   }
 
   const { pieces, zones, layers = [] } = params;
+  const scaleToDestination = params.scaleToDestination === true;
+  const scaleToOrigin = params.scaleToOrigin === true;
   const placedPieces = new Set<string>();
   /** Pieces currently away from origin (dragging or placed). */
   const awayFromOrigin = new Set<string>();
@@ -612,7 +647,15 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       activePointerId = null;
       ignoreStuckUntilUp = false;
       pieceEl.classList.remove('is-placed', 'is-dragging', 'is-stuck');
-      applyLayout(pieceEl, piece.layout, el);
+      if (scaleToOrigin || !scaleToDestination) {
+        applyLayout(pieceEl, piece.layout, el);
+      } else {
+        const width = pieceEl.style.width;
+        const height = pieceEl.style.height;
+        applyLayout(pieceEl, piece.layout, el);
+        if (width) pieceEl.style.width = width;
+        if (height) pieceEl.style.height = height;
+      }
       applyItemZIndex(pieceEl, piece.zIndex);
       if (idleUrl) img.src = idleUrl;
       board.append(pieceEl);
@@ -639,16 +682,10 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       // zone's stacking context cannot hide the piece; raise above the zone.
       const zoneZ = zone?.zIndex ?? 0;
       const placedZ = Math.max(zoneZ + 1, piece.zIndex ?? 0);
-      // If the piece will be hidden into destination art, keep its authored size
-      // (don't inflate to a larger zone like the dog).
-      const placeLayout =
-        zone?.correctDrop?.hidePiece
-          ? {
-              ...piece.layout,
-              x: zoneLayout.x,
-              y: zoneLayout.y,
-            }
-          : zoneLayout;
+      const placeLayout = dragMatchPlaceLayout(piece.layout, zoneLayout, {
+        scaleToDestination,
+        hidePiece: zone?.correctDrop?.hidePiece === true,
+      });
       applyLayout(pieceEl, placeLayout, el);
       applyItemZIndex(pieceEl, placedZ);
       if (idleUrl) img.src = idleUrl;
@@ -684,7 +721,7 @@ export function mountDragMatch(ctx: PageGameContext): PageGameHandle {
       const homeSize = sizePct(piece.layout);
       let w = homeSize.w;
       let h = homeSize.h;
-      if (matchZone) {
+      if (scaleToDestination && matchZone) {
         const zoneSize = sizePct(matchZone.layout);
         // Only ease toward a *smaller* zone (slots). Never scale art up toward a
         // larger drop target (e.g. toys onto a dog).

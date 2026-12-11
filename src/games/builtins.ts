@@ -15,6 +15,7 @@ export type {
 export {
   defaultPieceLayout,
   defaultZoneLayout,
+  dragMatchPlaceLayout,
   layoutBoxToAreaPercent,
 } from './dragMatch.js';
 
