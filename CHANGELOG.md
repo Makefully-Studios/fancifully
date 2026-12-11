@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.1.6]
+
+### Fixed
+
+- Instruction idle VO now uses a Platypus-style rAF countdown (holds while VO plays, resets on interaction) so repeats are not skipped when SpringRoll pause stays sticky
+
 ## [1.1.5]
 
 ### Added

@@ -225,16 +225,22 @@ export class Storybook {
    * trigger sets its own `idleRepeatMs`.
    */
   private instructionIdleRepeatMs: number | false = DEFAULT_INSTRUCTION_IDLE_MS;
-  /** Armed idle instruction loops keyed by page id. */
+  /**
+   * Armed idle instruction loops (Platypus Idler-style). `remaining` counts
+   * down only while VO is not playing and the reader is not mid-interaction
+   * reset; fires instruction VO when it hits 0.
+   */
   private instructionIdleByPage = new Map<
     string,
     {
       page: StoryPage;
       trigger: PageTrigger;
       repeatMs: number;
-      timer: ReturnType<typeof setTimeout> | null;
+      remaining: number;
     }
   >();
+  private instructionIdleRaf = 0;
+  private instructionIdleLastTick = 0;
   private btnPrev: HTMLButtonElement;
   private btnRead: HTMLButtonElement;
   private btnNext: HTMLButtonElement;
@@ -1270,16 +1276,13 @@ export class Storybook {
   }
 
   private clearInstructionIdle(pageId: string): void {
-    const entry = this.instructionIdleByPage.get(pageId);
-    if (!entry) return;
-    if (entry.timer) clearTimeout(entry.timer);
     this.instructionIdleByPage.delete(pageId);
+    if (this.instructionIdleByPage.size === 0) this.stopInstructionIdleTicker();
   }
 
   private clearAllInstructionIdle(): void {
-    for (const pageId of [...this.instructionIdleByPage.keys()]) {
-      this.clearInstructionIdle(pageId);
-    }
+    this.instructionIdleByPage.clear();
+    this.stopInstructionIdleTicker();
   }
 
   /**
@@ -1300,15 +1303,13 @@ export class Storybook {
       this.clearInstructionIdle(page.id);
       return;
     }
-    const existing = this.instructionIdleByPage.get(page.id);
-    if (existing?.timer) clearTimeout(existing.timer);
     this.instructionIdleByPage.set(page.id, {
       page,
       trigger,
       repeatMs,
-      timer: null,
+      remaining: repeatMs,
     });
-    this.scheduleInstructionIdle(page.id);
+    this.startInstructionIdleTicker();
   }
 
   private resetInstructionIdle(pageId: string): void {
@@ -1318,33 +1319,58 @@ export class Storybook {
       this.clearInstructionIdle(pageId);
       return;
     }
-    this.scheduleInstructionIdle(pageId);
+    entry.remaining = entry.repeatMs;
   }
 
-  private scheduleInstructionIdle(pageId: string): void {
-    const entry = this.instructionIdleByPage.get(pageId);
-    if (!entry) return;
-    if (entry.timer) clearTimeout(entry.timer);
-    entry.timer = setTimeout(() => {
-      entry.timer = null;
-      this.onInstructionIdleFire(pageId);
-    }, entry.repeatMs);
+  private startInstructionIdleTicker(): void {
+    if (this.instructionIdleRaf) return;
+    this.instructionIdleLastTick = performance.now();
+    const tick = (now: number) => {
+      if (this.destroyed) {
+        this.stopInstructionIdleTicker();
+        return;
+      }
+      const delta = now - this.instructionIdleLastTick;
+      this.instructionIdleLastTick = now;
+      this.tickInstructionIdle(delta);
+      if (this.instructionIdleByPage.size === 0) {
+        this.stopInstructionIdleTicker();
+        return;
+      }
+      this.instructionIdleRaf = requestAnimationFrame(tick);
+    };
+    this.instructionIdleRaf = requestAnimationFrame(tick);
   }
 
-  private onInstructionIdleFire(pageId: string): void {
-    const entry = this.instructionIdleByPage.get(pageId);
-    if (!entry) return;
-    if (this.destroyed || this.navLocked) return;
-    if (this.actionCompletePageIds.has(pageId)) {
-      this.clearInstructionIdle(pageId);
-      return;
+  private stopInstructionIdleTicker(): void {
+    if (!this.instructionIdleRaf) return;
+    cancelAnimationFrame(this.instructionIdleRaf);
+    this.instructionIdleRaf = 0;
+  }
+
+  /**
+   * Platypus Idler: only count down while quiet (no VO). Interaction resets
+   * via {@link resetInstructionIdle}. Pause does not block forever — VO can
+   * still be prompted when SpringRoll pause is sticky in local hosts.
+   */
+  private tickInstructionIdle(deltaMs: number): void {
+    if (this.navLocked) return;
+    const voPlaying = this.readAloud.isPlaying();
+    for (const [pageId, entry] of [...this.instructionIdleByPage]) {
+      if (this.actionCompletePageIds.has(pageId)) {
+        this.clearInstructionIdle(pageId);
+        continue;
+      }
+      if (voPlaying) {
+        // Hold at full interval while any VO plays (story or instruction).
+        entry.remaining = entry.repeatMs;
+        continue;
+      }
+      entry.remaining -= deltaMs;
+      if (entry.remaining > 0) continue;
+      entry.remaining = entry.repeatMs;
+      void this.playInstructionReadAloud(entry.page, entry.trigger);
     }
-    // Quiet-only: while VO plays or audio is paused, restart the full wait.
-    if (this.readAloud.isPlaying() || this.bus.isPaused) {
-      this.scheduleInstructionIdle(pageId);
-      return;
-    }
-    void this.playInstructionReadAloud(entry.page, entry.trigger);
   }
 
   private clearAttention(): void {
@@ -1505,12 +1531,7 @@ export class Storybook {
       this.armInstructionIdle(page, trigger);
       return;
     }
-    // Pause idle countdown while instruction VO plays.
-    const idle = this.instructionIdleByPage.get(page.id);
-    if (idle?.timer) {
-      clearTimeout(idle.timer);
-      idle.timer = null;
-    }
+    // Ticker holds remaining while VO plays; no timer to clear.
     this.instructionPageId = page.id;
     this.instructionTrigger = trigger;
     this.readAloudPhase = 'instruction';
