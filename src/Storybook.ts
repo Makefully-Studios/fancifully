@@ -49,6 +49,7 @@ import {
   type LoadProgress,
 } from './springroll/loading.js';
 import type { HotspotTapMeta } from './render/blocks/HotspotBlock.js';
+import { eventGateIds } from './sync/attentionEvents.js';
 import {
   DEFAULT_INSTRUCTION_IDLE_MS,
   resolveInstructionIdleMs,
@@ -209,6 +210,8 @@ export class Storybook {
   private readAloudPhase: 'idle' | 'story' | 'instruction' = 'idle';
   private triggerTimers: ReturnType<typeof setTimeout>[] = [];
   private attentionClassNames = new Set<string>();
+  /** Attention-art item ids gated by the current instruction `readAloud.events` track. */
+  private attentionEventGateIds = new Set<string>();
   /** Pages where the reader already used the hotspot/area (skip ix prompt). */
   private interactedPageIds = new Set<string>();
   /** Pages whose authored interaction goal finished (hotspot goal / area complete). */
@@ -411,6 +414,7 @@ export class Storybook {
     // Always wire captions: SpringRoll `captionsMuted` gates the bar; clip
     // `captionCues` (embedded SYLT preferred) choose the line text.
     this.readAloud.onCaption((text) => this.applyCaptionLine(text));
+    this.readAloud.onEvent((ids) => this.applyAttentionEvents(ids));
   }
 
   static async create(container: HTMLElement, options: StorybookOptions): Promise<Storybook> {
@@ -1377,6 +1381,7 @@ export class Storybook {
   }
 
   private clearAttention(): void {
+    this.attentionEventGateIds.clear();
     this.element.querySelectorAll('.fc-attention-art').forEach((el) => el.remove());
     for (const className of this.attentionClassNames) {
       this.element.querySelectorAll(`.${CSS.escape(className)}`).forEach((el) => {
@@ -1384,6 +1389,19 @@ export class Storybook {
       });
     }
     this.attentionClassNames.clear();
+  }
+
+  /** Show/hide event-gated attention-art layers by item id. */
+  private applyAttentionEvents(activeIds: string[]): void {
+    if (this.attentionEventGateIds.size === 0) return;
+    const active = new Set(activeIds);
+    this.element.querySelectorAll('.fc-attention-art[data-attention-id]').forEach((node) => {
+      const el = node as HTMLElement;
+      const id = el.dataset.attentionId;
+      if (!id || !this.attentionEventGateIds.has(id)) return;
+      el.hidden = !active.has(id);
+      el.classList.toggle('is-event-off', el.hidden);
+    });
   }
 
   private armPageEnterTriggers(): void {
@@ -1467,6 +1485,10 @@ export class Storybook {
       }
       return;
     }
+    // Gate event-driven art before first paint so spots don't flash on.
+    this.attentionEventGateIds = eventGateIds(
+      this.resolveCues(trigger.readAloud?.events),
+    );
     if (trigger.highlight) {
       this.applyAttention(page, trigger);
     }
@@ -1475,10 +1497,11 @@ export class Storybook {
     }
   }
 
-  private applyAttention(page: StoryPage, trigger: PageTrigger): void {
+  private applyAttention(page: StoryPage, trigger: PageTrigger, eventGatedIds?: Set<string>): void {
     const pageEl = this.spreadView.getPageElement(page.id);
     if (!pageEl) return;
 
+    const gated = eventGatedIds ?? this.attentionEventGateIds;
     const mode = trigger.highlight?.mode ?? 'rect';
     if (mode === 'art') {
       const layers = resolveAttentionArtLayers(trigger);
@@ -1496,6 +1519,12 @@ export class Storybook {
           overlay.alt = '';
           overlay.draggable = false;
           overlay.src = img.src;
+          if (layer.id) overlay.dataset.attentionId = layer.id;
+          const eventGated = Boolean(layer.id && gated.has(layer.id));
+          if (eventGated) {
+            overlay.hidden = true;
+            overlay.classList.add('is-event-off');
+          }
           if (layer.layout) {
             overlay.classList.add('fc-attention-art--posed');
             applyLayout(overlay, layer.layout);
@@ -1542,12 +1571,19 @@ export class Storybook {
     // Captions-only: no `root`, so word cues never drive in-book `.fc-cue`.
     // Prefer embedded SYLT line CC; sidecar `-ix.vtt` remains a soft fallback.
     const cues = this.resolveCues(spec.cues);
+    const eventCues = this.resolveCues(spec.events);
+    this.attentionEventGateIds = eventGateIds(eventCues);
+    // Remount attention so event-gated layers start hidden before VO playhead.
+    if (trigger.highlight && this.attentionEventGateIds.size > 0) {
+      this.applyAttention(page, trigger, this.attentionEventGateIds);
+    }
     await this.readAloud.playSequence([
       {
         url: audioMeta.url,
         channel: audioMeta.channel,
         cues,
         captionCues: this.resolveCaptionCues(audioMeta.captionCues, cues, 'instruction'),
+        eventCues,
         root: null,
       },
     ]);
@@ -1831,6 +1867,7 @@ function primeSpringrollListeners(app: SpringrollLike): void {
 }
 
 type AttentionArtLayer = {
+  id?: string;
   asset: string;
   layout?: LayoutBox;
   zIndex?: number;
@@ -1869,6 +1906,7 @@ function resolveAttentionArtLayers(trigger: PageTrigger): AttentionArtLayer[] {
     return items
       .filter((item): item is PageHighlightArtItem => Boolean(item?.asset && item.layout))
       .map((item) => ({
+        id: item.id,
         asset: item.asset,
         layout: item.layout,
         zIndex: item.zIndex ?? highlight.zIndex,

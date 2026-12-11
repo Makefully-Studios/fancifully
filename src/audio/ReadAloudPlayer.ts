@@ -1,5 +1,6 @@
 import type { Cue } from '../schema/story.js';
 import { applyCueSpans } from '../sync/applyCueSpans.js';
+import { activeEventIds } from '../sync/attentionEvents.js';
 import { CueTimeline } from '../sync/CueTimeline.js';
 import type { AudioBus } from './AudioBus.js';
 
@@ -13,6 +14,11 @@ export type ReadAloudClip = {
    * audio meta). When omitted, falls back to `cues`.
    */
   captionCues?: Cue[];
+  /**
+   * Timed visual-event cues (e.g. attention-art item ids). Driven separately
+   * from highlight/captions; see `onEvent`.
+   */
+  eventCues?: Cue[];
   root: ParentNode | null;
   /** Text-block id when this clip belongs to a VO textbox. */
   blockId?: string;
@@ -25,10 +31,13 @@ export class ReadAloudPlayer {
   private timeline = new CueTimeline();
   /** Drives `.fc-captions` independently of highlight. */
   private captionTimeline = new CueTimeline();
+  private eventCues: Cue[] = [];
+  private lastEventKey = '';
   private queue: ReadAloudClip[] = [];
   private raf = 0;
   private captionsMuted = false;
   private onCaptionLine: ((text: string | null) => void) | null = null;
+  private onEventIds: ((ids: string[]) => void) | null = null;
   private onSequenceComplete: (() => void) | null = null;
   private playing = false;
   private currentBlockId: string | null = null;
@@ -55,6 +64,11 @@ export class ReadAloudPlayer {
 
   onCaption(handler: (text: string | null) => void): void {
     this.onCaptionLine = handler;
+  }
+
+  /** Active `eventCues` labels for the current playhead (empty when none). */
+  onEvent(handler: ((ids: string[]) => void) | null): void {
+    this.onEventIds = handler;
   }
 
   /** Fires when a playSequence queue drains naturally (not after stop()). */
@@ -98,8 +112,11 @@ export class ReadAloudPlayer {
     this.audio.load();
     this.timeline.reset();
     this.captionTimeline.reset();
+    this.eventCues = [];
+    this.lastEventKey = '';
     this.cancelTick();
     this.onCaptionLine?.(null);
+    this.onEventIds?.([]);
   }
 
   destroy(): void {
@@ -116,7 +133,10 @@ export class ReadAloudPlayer {
       this.currentBlockId = null;
       this.timeline.reset();
       this.captionTimeline.reset();
+      this.eventCues = [];
+      this.lastEventKey = '';
       this.onCaptionLine?.(null);
+      this.onEventIds?.([]);
       if (finished) this.onSequenceComplete?.();
       return;
     }
@@ -124,6 +144,8 @@ export class ReadAloudPlayer {
     this.currentBlockId = next.blockId ?? null;
     this.timeline.setCues(next.cues);
     this.captionTimeline.setCues(next.captionCues ?? next.cues);
+    this.eventCues = next.eventCues ?? [];
+    this.lastEventKey = '';
     if (next.root) {
       applyCueSpans(next.root, next.cues);
     }
@@ -132,6 +154,7 @@ export class ReadAloudPlayer {
     this.bus.register(this.audio, next.channel);
     this.audio.src = next.url;
     this.bus.applyTo(this.audio, next.channel);
+    this.onEventIds?.(activeEventIds(this.eventCues, 0));
 
     try {
       await this.audio.play();
@@ -152,6 +175,14 @@ export class ReadAloudPlayer {
         const caption = this.captionTimeline.update(time);
         if (!this.captionsMuted) {
           this.onCaptionLine?.(caption?.text ?? caption?.id ?? null);
+        }
+        if (this.eventCues.length > 0 && this.onEventIds) {
+          const ids = activeEventIds(this.eventCues, time);
+          const key = ids.join('\0');
+          if (key !== this.lastEventKey) {
+            this.lastEventKey = key;
+            this.onEventIds(ids);
+          }
         }
       }
       this.raf = requestAnimationFrame(tick);

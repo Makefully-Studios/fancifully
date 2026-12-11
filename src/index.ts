@@ -52,6 +52,11 @@ export {
   resolveInstructionIdleMs,
 } from './sync/instructionIdle.js';
 export {
+  activeEventIds,
+  eventCueLabel,
+  eventGateIds,
+} from './sync/attentionEvents.js';
+export {
   isAutoplayOnlyHotspot,
   hotspotGoalCompleteAfterTap,
   type HotspotTapMeta,

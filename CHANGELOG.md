@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0]
+
+### Added
+
+- Instruction/story `readAloud.events` — timed VTT (or inline cues) whose cue text matches attention-art `items[].id` to show those layers while active; other highlight items stay on for the whole attention window
+
 ## [1.1.10]
 
 ### Changed

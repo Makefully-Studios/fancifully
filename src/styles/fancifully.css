@@ -610,6 +610,11 @@
   object-position: center;
 }
 
+/* Timed `readAloud.events` — gated art stays mounted but invisible until its cue. */
+.fc-attention-art.is-event-off {
+  animation: none;
+}
+
 @keyframes fc-attention-art-pulse {
   0%,
   100% {

@@ -167,7 +167,7 @@ describe('parseStory', () => {
               delayMs: 600,
               whenAutoPlay: ['page', 'book'],
               highlight: { mode: 'rect', targets: ['h1'] },
-              readAloud: { audio: 'ix1', cues: 'ixVtt' },
+              readAloud: { audio: 'ix1', cues: 'ixVtt', events: 'ixEvents' },
               idleRepeatMs: 8000,
             },
             {
@@ -210,6 +210,7 @@ describe('parseStory', () => {
     assert.equal(story.pages[0].triggers?.[0]?.when, 'afterReadAloud');
     assert.equal(story.pages[0].triggers?.[0]?.highlight?.className, 'fc-attention');
     assert.equal(story.pages[0].triggers?.[0]?.idleRepeatMs, 8000);
+    assert.equal(story.pages[0].triggers?.[0]?.readAloud?.events, 'ixEvents');
     assert.equal(story.pages[0].triggers?.[1]?.delayMs, 5000);
     assert.equal(story.pages[0].triggers?.[1]?.idleRepeatMs, false);
     assert.equal(story.pages[0].triggers?.[2]?.highlight?.items?.[0]?.zIndex, 3);

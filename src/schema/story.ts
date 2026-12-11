@@ -76,10 +76,19 @@ export const tapActionSchema = z.union([
 const readAloudSpecSchema = z.object({
   audio: z.string(),
   cues: z.union([z.string(), z.array(cueSchema)]).optional(),
+  /**
+   * Timed visual events VTT (or inline cues). Cue text matches attention-art
+   * `items[].id` to show that layer while the cue is active.
+   */
+  events: z.union([z.string(), z.array(cueSchema)]).optional(),
 });
 
 /** One positioned attention-art layer (`highlight.mode: 'art'`). */
 export const pageHighlightArtItemSchema = z.object({
+  /**
+   * Stable id for timed `readAloud.events` cues (cue text === id).
+   * Items whose ids appear in the events track are hidden until their cue fires.
+   */
   id: z.string().optional(),
   asset: z.string().min(1),
   /** Page-relative box — same `LayoutBox` units as blocks. Omit only via top-level `asset` full-bleed. */
